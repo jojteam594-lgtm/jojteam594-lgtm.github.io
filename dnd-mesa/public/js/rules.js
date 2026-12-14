@@ -107,21 +107,21 @@ export function buildCharacter(f) {
   const race = RACES[f.raceId], cls = CLASSES[f.classId];
   const abilities = {}; for (const [k] of ABILITIES) abilities[k] = clamp((f.base[k] || 8) + (race.bonus[k] || 0), 1, 20);
   const skills = [...new Set([...(f.skills || []), ...(f.bgSkills || []), ...race.skills])];
-  const w = WEAPONS[cls.weapon];
+  const weaponId = f.weapon || cls.weapon, armorId = f.armor || cls.armor, shield = f.shield ?? !!cls.shield, w = WEAPONS[weaponId];
   const inventory = [
-    { id: cls.weapon, name: w.name, kg: w.type === 'ranged' ? 1.5 : 1.5, qty: 1, kind: 'weapon' },
+    { id: weaponId, name: w.name, kg: 1.5, qty: 1, kind: 'weapon' },
     { id: 'pack', name: 'Mochila de aventurero (cuerda, raciones, antorchas)', kg: 12, qty: 1, kind: 'gear' },
     { id: 'potion', name: 'Poción de curación', kg: 0.5, qty: 1, kind: 'potion' }];
-  if (cls.armor !== 'none') inventory.push({ id: cls.armor, name: ARMOR[cls.armor].name, kg: ARMOR[cls.armor].kg, qty: 1, kind: 'armor', armorHeavy: !!ARMOR[cls.armor].heavy });
-  if (cls.shield) inventory.push({ id: 'shield', name: 'Escudo', kg: 3, qty: 1, kind: 'armor' });
-  if (w.type === 'ranged') inventory.push({ id: 'dagger', name: 'Daga', kg: 0.5, qty: 1, kind: 'weapon' });
+  if (armorId !== 'none') inventory.push({ id: armorId, name: ARMOR[armorId].name, kg: ARMOR[armorId].kg, qty: 1, kind: 'armor', armorHeavy: !!ARMOR[armorId].heavy });
+  if (shield) inventory.push({ id: 'shield', name: 'Escudo', kg: 3, qty: 1, kind: 'armor' });
+  if (w.type === 'ranged' && weaponId !== 'dagger') inventory.push({ id: 'dagger', name: 'Daga', kg: 0.5, qty: 1, kind: 'weapon' });
   const hp = cls.hit + mod(abilities.con) + (race.hpPerLevel || 0);
   const c = {
     name: f.name || 'Sin nombre', raceId: f.raceId, classId: f.classId, level: 1, prof: 2, xp: 0, gold: 15,
-    abilities, skills, saves: [...cls.saves], bg: f.bg || 'Aventurero', weapon: cls.weapon, armor: cls.armor, shield: !!cls.shield,
+    abilities, skills, saves: [...cls.saves], bg: f.bg || 'Aventurero', weapon: weaponId, armor: armorId, shield,
     maxHp: Math.max(1, hp), hp: Math.max(1, hp), speed: race.speed, size: race.size, inventory,
     body: { h: f.body.h, w: f.body.w, age: f.body.age },
-    look: { hair: f.look?.hair || '', eyes: f.look?.eyes || '', skin: f.look?.skin || '', notes: f.look?.notes || '', emoji: f.look?.emoji || '🧙', color: f.look?.color || '#c0392b' },
+    look: { ...(f.look || {}), emoji: f.look?.emoji || '🧙', color: f.look?.color || '#c0392b' },
     cantrips: [], spells: [], slots: 0, slotsMax: 0, feats: {}, backstory: f.backstory || '' };
   if (cls.caster) {
     c.cantrips = (f.cantrips && f.cantrips.length ? f.cantrips : cls.caster.cantripList).slice(0, cls.caster.cantrips);

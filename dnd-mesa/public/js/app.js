@@ -3,6 +3,8 @@ import { mod, fmt, rnd, pick, rollDice, buildCharacter, bodyStats, skillBonus, s
 import { PROVIDERS, ROLES, loadConfig, saveConfig, roleOn, callLLM } from './ai.js';
 import { Game, MAP_W, MAP_H } from './game.js';
 import { Net, LocalNet } from './net.js';
+import { OPT, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, LIP_COLORS, defaultLook, randomLook, describeLook, impression, socialBonus, ensureLook, npcChar } from './looks.js';
+import { spriteFor, drawPortrait, SW, SH } from './sprite.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +67,7 @@ function homeHTML() {
   const ai = Object.keys(ROLES).map(r => `<span class="tag ${roleOn(A.cfg, r) ? 'on' : 'off'}">${ROLES[r]}: ${roleOn(A.cfg, r) ? PROVIDERS[A.cfg[r].provider].label : 'automático'}</span>`).join(' ');
   return `<div class="wrap"><div class="hero"><h1>⚔ Mesa D&amp;D</h1><p>Mesa virtual de rol con reglas de D&amp;D 5e. Juega solo o con amigos en la misma red WiFi, desde PC, Android o iPhone. Una IA puede ser tu Dungeon Master, crear el mundo y dar vida a los NPC… o juega sin IA.</p></div>
   <div class="card"><h3>Tu personaje</h3>
-    ${A.chars.length ? A.chars.map((ch, i) => `<div class="pb" style="cursor:pointer;${i === A.charIdx ? 'outline:2px solid var(--gold)' : ''}" data-pick="${i}"><span class="char"><span style="font-size:1.6em">${esc(ch.look.emoji)}</span><span><b>${esc(ch.name)}</b><br><span class="muted small">${RACES[ch.raceId].name} ${CLASSES[ch.classId].name} · ${ch.body.h} cm, ${ch.body.w} kg</span></span></span><button class="sm danger" data-del="${i}">✕</button></div>`).join('') : '<p class="muted">Aún no tienes personajes.</p>'}
+    ${A.chars.length ? A.chars.map((ch, i) => `<div class="pb" style="cursor:pointer;${i === A.charIdx ? 'outline:2px solid var(--gold)' : ''}" data-pick="${i}"><span class="char"><canvas class="mini" data-cs="${i}" width="44" height="44"></canvas><span><b>${esc(ch.name)}</b><br><span class="muted small">${RACES[ch.raceId].name} ${CLASSES[ch.classId].name} · ${ch.body.h} cm, ${ch.body.w} kg</span></span></span><button class="sm danger" data-del="${i}">✕</button></div>`).join('') : '<p class="muted">Aún no tienes personajes.</p>'}
     <button class="pri" id="newchar">+ Crear personaje</button></div>
   <div class="card"><h3>Jugar</h3>
     <button class="big pri" id="solo" ${c ? '' : 'disabled'}>🧙 Jugar solo<small>Sin servidor ni internet (la IA opcional sí necesita acceso a su proveedor)</small></button>
@@ -80,6 +82,7 @@ function homeHTML() {
   <p class="muted small" style="text-align:center">${esc(SRD_CREDIT)}</p></div>`;
 }
 function bindHome() {
+  document.querySelectorAll('[data-cs]').forEach(cv => { const ch = A.chars[+cv.dataset.cs]; try { drawPortrait(cv.getContext('2d'), spriteFor(ch), 22, 22, 22); } catch {} });
   $('#newchar').onclick = () => { A.cr = newCr(); A.view = 'creator'; render(); };
   document.querySelectorAll('[data-pick]').forEach(e => e.onclick = ev => { if (ev.target.dataset.del) return; A.charIdx = +e.dataset.pick; store.set('dndmesa.charIdx', A.charIdx); render(); });
   document.querySelectorAll('[data-del]').forEach(e => e.onclick = () => { if (confirm('¿Borrar este personaje?')) { A.chars.splice(+e.dataset.del, 1); A.charIdx = 0; store.set('dndmesa.chars', A.chars); render(); } });
@@ -92,57 +95,84 @@ function bindHome() {
 
 /* ================= creador de personaje ================= */
 const NAMES = ['Aldric', 'Brienne', 'Caelum', 'Dara', 'Eldon', 'Fenna', 'Garrick', 'Hilda', 'Ilyra', 'Jorund', 'Kaelen', 'Lira', 'Morwen', 'Nyx', 'Orin', 'Pella', 'Quill', 'Rowan', 'Sera', 'Thorin', 'Ulric', 'Vesna', 'Wren', 'Zara'];
-const EMOJIS = ['🧙', '🧝', '🧛', '🧚', '🦸', '🥷', '🧑‍🌾', '👸', '🤴', '🧔', '👩‍🦰', '🐲', '😈', '🦊', '🐺'];
 function recommended(cid) { const arr = [15, 14, 13, 12, 10, 8], b = {}; CLASSES[cid].prio.forEach((k, i) => b[k] = arr[i]); return b; }
-function newCr() { const cr = { name: '', raceId: 'human', classId: 'fighter', skills: [], bgSkills: [], bg: 'Aventurero', spells: [], cantrips: [], look: { hair: '', eyes: '', skin: '', notes: '', emoji: '🧙', color: '#c0392b' }, backstory: '' }; cr.base = recommended(cr.classId); cr.body = randomBody(cr.raceId); crDefaults(cr); return cr; }
-function crDefaults(cr) { const C = CLASSES[cr.classId]; cr.skills = C.skills.slice(0, C.pick); cr.cantrips = C.caster ? C.caster.cantripList.slice(0, C.caster.cantrips) : []; cr.spells = C.caster ? C.caster.list.slice(0, C.caster.known) : []; cr.bgSkills = ['insight', 'persuasion'].filter(s => !cr.skills.includes(s)).slice(0, 2); }
-function chips(name, items, sel, limit) { return `<div class="chips">${items.map(([k, l]) => `<span class="chip ${sel.includes(k) ? 'on' : ''}" data-chip="${name}" data-k="${k}" data-lim="${limit}">${esc(l)}</span>`).join('')}</div><div class="muted small">${sel.length}/${limit} elegidos</div>`; }
+function newCr() { const cr = { name: '', raceId: 'human', classId: 'fighter', skills: [], bgSkills: [], bg: 'Aventurero', spells: [], cantrips: [], look: defaultLook('human', 'm'), backstory: '', free: false, armor: '', weapon: '', shield: null }; cr.look.beard = 'stubble'; cr.look.muscle = 2; cr.base = recommended(cr.classId); cr.body = randomBody(cr.raceId); crDefaults(cr); return cr; }
+function crDefaults(cr) { const C = CLASSES[cr.classId]; cr.skills = C.skills.slice(0, C.pick); cr.cantrips = C.caster ? C.caster.cantripList.slice(0, C.caster.cantrips) : []; cr.spells = C.caster ? C.caster.list.slice(0, C.caster.known) : []; cr.bgSkills = ['insight', 'persuasion'].filter(s => !cr.skills.includes(s)).slice(0, 2); cr.armor = ''; cr.weapon = ''; cr.shield = null; cr.look.outfit = ['wizard', 'sorcerer', 'warlock', 'cleric', 'druid'].includes(cr.classId) ? 'robe' : cr.look.outfit === 'robe' ? 'tunic' : cr.look.outfit; }
+const lim = (cr, n) => cr.free ? 99 : n;
+function chips(name, items, sel, limit) { return `<div class="chips">${items.map(([k, l]) => `<span class="chip ${sel.includes(k) ? 'on' : ''}" data-chip="${name}" data-k="${k}" data-lim="${limit}">${esc(l)}</span>`).join('')}</div><div class="muted small">${sel.length}/${limit > 50 ? '∞' : limit} elegidos</div>`; }
+const optRow = (label, key, arr) => `<label>${label}</label><div class="chips" data-row="${key}">${arr.map(([v, l]) => `<span class="chip ${String(A.cr.look[key]) === String(v) ? 'on' : ''}" data-opt="${key}" data-v="${v}">${l}</span>`).join('')}</div>`;
+const swRow = (label, key, colors) => `<label>${label}</label><div class="sw" data-row="${key}">${colors.map(c => `<span class="swc ${A.cr.look[key] === c ? 'on' : ''}" data-sw="${key}" data-c="${c || ''}" style="background:${c || 'repeating-linear-gradient(45deg,#555,#555 3px,#333 3px,#333 6px)'}" title="${c || 'natural'}"></span>`).join('')}<input type="color" data-swc="${key}" value="${A.cr.look[key] || '#888888'}"></div>`;
 function creatorHTML() {
-  const cr = A.cr, R = RACES[cr.raceId], C = CLASSES[cr.classId], spent = pointsSpent(cr.base), left = 27 - spent;
-  return `<div class="wrap"><div class="row"><button id="back">← Volver</button><h2 class="grow" style="margin:0">Crear personaje</h2><button id="rand">🎲 Aleatorio</button></div>
-  <div class="grid2" style="margin-top:10px"><div>
+  const cr = A.cr, R = RACES[cr.raceId], C = CLASSES[cr.classId], spent = pointsSpent(cr.base), left = 27 - spent, Lk = cr.look;
+  return `<div class="wrap"><div class="row"><button id="back">← Volver</button><h2 class="grow" style="margin:0">Crear personaje</h2><button id="rand">🎲 Todo aleatorio</button><button id="randlook">🎨 Aspecto aleatorio</button></div>
+  <div class="cgrid" style="margin-top:10px"><div>
   <div class="card"><h3>Identidad</h3><label>Nombre</label><input id="cname" value="${esc(cr.name)}" placeholder="Nombre del héroe">
-    <label>Raza</label><select id="race">${Object.entries(RACES).map(([k, r]) => `<option value="${k}" ${k === cr.raceId ? 'selected' : ''}>${r.name}</option>`).join('')}</select><div class="muted small">${R.note} Tamaño ${R.size === 'S' ? 'Pequeño' : 'Mediano'}, velocidad ${R.speed} pies.</div>
-    <label>Clase</label><select id="cls">${Object.entries(CLASSES).map(([k, c]) => `<option value="${k}" ${k === cr.classId ? 'selected' : ''}>${c.name}</option>`).join('')}</select><div class="muted small">${C.desc} Dado de golpe d${C.hit}.</div></div>
-  <div class="card"><h3>Atributos <span class="tag">${left} pts</span></h3>
-    ${ABILITIES.map(([k, n]) => `<div class="pb"><span>${n}</span><span class="row" style="gap:4px"><button class="sm" data-ab="${k}" data-d="-1">−</button><b>${cr.base[k]}</b><button class="sm" data-ab="${k}" data-d="1">+</button><span class="muted small" style="min-width:7ch">${R.bonus[k] ? '+' + R.bonus[k] + ' raza = ' : ''}${cr.base[k] + (R.bonus[k] || 0)} (${fmt(mod(cr.base[k] + (R.bonus[k] || 0)))})</span></span></div>`).join('')}
+    <label>Raza</label><select id="race">${Object.entries(RACES).map(([k, r]) => `<option value="${k}" ${k === cr.raceId ? 'selected' : ''}>${r.name}</option>`).join('')}</select><div class="muted small">${R.note} Velocidad ${R.speed} pies.</div>
+    <label>Clase</label><select id="cls">${Object.entries(CLASSES).map(([k, c]) => `<option value="${k}" ${k === cr.classId ? 'selected' : ''}>${c.name}</option>`).join('')}</select><div class="muted small">${C.desc} Dado de golpe d${C.hit}.</div>
+    <label><input type="checkbox" id="free" ${cr.free ? 'checked' : ''}> Modo libre (sin límite de puntos ni elecciones)</label></div>
+  <div class="card"><h3>Atributos <span class="tag">${cr.free ? 'libre' : left + ' pts'}</span></h3>
+    ${ABILITIES.map(([k, n]) => `<div class="pb"><span>${n}</span><span class="row" style="gap:4px"><button class="sm" data-ab="${k}" data-d="-1">−</button><b>${cr.base[k]}</b><button class="sm" data-ab="${k}" data-d="1">+</button><span class="muted small" style="min-width:8ch">${R.bonus[k] ? '+' + R.bonus[k] + ' raza = ' : ''}${cr.base[k] + (R.bonus[k] || 0)} (${fmt(mod(cr.base[k] + (R.bonus[k] || 0)))})</span></span></div>`).join('')}
     <div class="row" style="margin-top:6px"><button class="sm" id="abrec">Recomendado</button><button class="sm" id="ab4d6">Tirar 4d6</button></div></div>
-  <div class="card"><h3>Habilidades de clase</h3>${chips('skills', C.skills.map(s => [s, SKILLS[s][0]]), cr.skills, C.pick)}
-    <label>Trasfondo</label><input id="bg" value="${esc(cr.bg)}"><label>2 habilidades del trasfondo</label>${chips('bgSkills', Object.entries(SKILLS).map(([k, v]) => [k, v[0]]), cr.bgSkills, 2)}</div>
-  ${C.caster ? `<div class="card"><h3>Magia</h3><label>Trucos</label>${chips('cantrips', C.caster.cantripList.map(s => [s, SPELLS[s].name]), cr.cantrips, C.caster.cantrips)}<label>Conjuros (1 espacio: ${C.caster.slots})</label>${chips('spells', C.caster.list.map(s => [s, SPELLS[s].name]), cr.spells, Math.min(C.caster.known, C.caster.list.length))}</div>` : ''}
+  <div class="card"><h3>Habilidades de clase</h3>${chips('skills', C.skills.map(s => [s, SKILLS[s][0]]), cr.skills, lim(cr, C.pick))}
+    <label>Trasfondo</label><input id="bg" value="${esc(cr.bg)}"><label>2 habilidades del trasfondo</label>${chips('bgSkills', Object.entries(SKILLS).map(([k, v]) => [k, v[0]]), cr.bgSkills, lim(cr, 2))}</div>
+  ${C.caster ? `<div class="card"><h3>Magia</h3><label>Trucos</label>${chips('cantrips', (cr.free ? Object.keys(SPELLS).filter(k => !SPELLS[k].lvl) : C.caster.cantripList).map(s => [s, SPELLS[s].name]), cr.cantrips, lim(cr, C.caster.cantrips))}<label>Conjuros (1 espacio: ${C.caster.slots})</label>${chips('spells', (cr.free ? Object.keys(SPELLS).filter(k => SPELLS[k].lvl) : C.caster.list).map(s => [s, SPELLS[s].name]), cr.spells, lim(cr, Math.min(C.caster.known, C.caster.list.length)))}</div>` : ''}
+  <div class="card"><h3>Equipo (se ve en el personaje)</h3><label>Armadura</label><select id="armor">${Object.entries(ARMOR).map(([k, a]) => `<option value="${k}" ${(cr.armor || C.armor) === k ? 'selected' : ''}>${a.name} (CA ${a.base}${a.dex === 'full' ? '+DES' : a.dex ? '+DES máx 2' : ''})</option>`).join('')}</select>
+    <label>Arma</label><select id="weapon">${Object.entries(WEAPONS).map(([k, w]) => `<option value="${k}" ${(cr.weapon || C.weapon) === k ? 'selected' : ''}>${w.name} (${w.dmg})</option>`).join('')}</select>
+    <label><input type="checkbox" id="shield" ${(cr.shield ?? !!C.shield) ? 'checked' : ''}> Escudo (+2 CA)</label></div>
   </div><div>
-  <div class="card"><h3>Cuerpo y apariencia</h3><p class="muted small">Tu cuerpo importa: determina por dónde cabes, qué alcanzas, cuánto cargas y cómo te perciben.</p>
+  <div class="card"><h3>Cuerpo</h3>${optRow('Complexión base', 'sex', OPT.sex)}${optRow('Musculatura', 'muscle', OPT.muscle)}${optRow('Busto', 'bust', OPT.bust)}
     <label>Altura: <b id="hv">${cr.body.h}</b> cm</label><input type="range" id="bh" min="${Math.round(R.h[0] * .85)}" max="${Math.round(R.h[1] * 1.15)}" value="${cr.body.h}">
     <label>Peso: <b id="wv">${cr.body.w}</b> kg</label><input type="range" id="bw" min="${Math.round(R.w[0] * .7)}" max="${Math.round(R.w[1] * 1.5)}" value="${cr.body.w}">
     <label>Edad: <b id="av">${cr.body.age}</b> años</label><input type="range" id="ba" min="${R.age[0]}" max="${Math.min(R.age[1], R.age[0] + 150)}" value="${cr.body.age}">
-    <div class="grid2"><div><label>Cabello</label><input id="hair" value="${esc(cr.look.hair)}"></div><div><label>Ojos</label><input id="eyes" value="${esc(cr.look.eyes)}"></div><div><label>Piel</label><input id="skin" value="${esc(cr.look.skin)}"></div><div><label>Color de ficha</label><input type="color" id="color" value="${cr.look.color}"></div></div>
-    <label>Rasgos / cicatrices / notas</label><input id="lnotes" value="${esc(cr.look.notes)}"><label>Ficha</label><div class="row">${EMOJIS.map(e => `<button class="emo" data-emo="${e}" style="${cr.look.emoji === e ? 'border-color:var(--gold)' : ''}">${e}</button>`).join('')}</div>
-    <label>Historia</label><textarea id="story" rows="3">${esc(cr.backstory)}</textarea></div>
-  <div class="card"><h3>Vista previa</h3><div id="preview"></div></div>
-  <button class="pri big" id="save" style="text-align:center">✔ Guardar personaje</button></div></div></div>`;
+    ${swRow('Color de piel', 'skin', SKIN_TONES)}</div>
+  <div class="card"><h3>Rostro</h3>${optRow('Forma de cara', 'face', OPT.face)}${optRow('Ojos', 'eyes', OPT.eyes)}${swRow('Color de ojos', 'eyeColor', EYE_COLORS)}${optRow('Cejas', 'brows', OPT.brows)}${optRow('Nariz', 'nose', OPT.nose)}${optRow('Boca', 'mouth', OPT.mouth)}${swRow('Labios (maquillaje)', 'lips', LIP_COLORS)}${optRow('Orejas', 'ears', OPT.ears)}</div>
+  <div class="card"><h3>Cabello y vello</h3>${optRow('Peinado', 'hair', OPT.hair)}${swRow('Color de cabello', 'hairColor', HAIR_COLORS)}${optRow('Barba / bigote', 'beard', OPT.beard)}</div>
+  <div class="card"><h3>Rasgos</h3>${optRow('Cuernos', 'horns', OPT.horns)}${optRow('Cola', 'tail', OPT.tail)}${optRow('Cicatriz', 'scar', OPT.scar)}${optRow('Tatuajes', 'tattoo', OPT.tattoo)}</div>
+  <div class="card"><h3>Ropa y presencia</h3>${optRow('Atuendo (bajo la armadura)', 'outfit', OPT.outfit)}${swRow('Color principal', 'cloth1', CLOTH_COLORS)}${swRow('Color secundario', 'cloth2', CLOTH_COLORS)}${optRow('Estado de la ropa', 'attire', OPT.attire)}${optRow('Aseo personal', 'groom', OPT.groom)}
+    <label><input type="checkbox" id="cape" ${Lk.cape ? 'checked' : ''}> Capa</label><label><input type="checkbox" id="helm" ${Lk.helm ? 'checked' : ''}> Casco</label>
+    <label>Notas de aspecto</label><input id="lnotes" value="${esc(Lk.notes)}"><label>Historia</label><textarea id="story" rows="3">${esc(cr.backstory)}</textarea></div>
+  </div><div class="cprev"><div class="card"><canvas id="spr" class="spr"></canvas><div id="preview"></div></div><button class="pri big" id="save" style="text-align:center">✔ Guardar personaje</button></div></div><div class="onlyM"><button class="pri big" id="save2" style="text-align:center">✔ Guardar personaje</button></div></div>`;
 }
-function previewHTML() {
-  let c; try { c = buildCharacter(A.cr); } catch (e) { return '<p class="err">' + esc(e.message) + '</p>'; } const b = bodyStats(c), ws = weaponAttack(c);
-  const mods = Object.entries(b.mods).filter(([, v]) => v).map(([k, v]) => `${SKILLS[k][0]} ${fmt(v)}`).join(', ') || 'ninguno';
-  return `<div class="row"><span style="font-size:2.4em">${esc(c.look.emoji)}</span><div><b>${esc(c.name || 'Sin nombre')}</b><br><span class="muted small">${RACES[c.raceId].name} ${CLASSES[c.classId].name}</span></div></div>
-  <div class="grid3" style="margin:8px 0"><div class="ability">PG<b>${c.maxHp}</b></div><div class="ability">CA<b>${c.ac}</b></div><div class="ability">Vel.<b>${c.speed + b.speedMod}</b></div></div>
-  <ul class="tight small"><li>Ataque: ${ws.w.name} ${fmt(ws.bonus)} / ${ws.w.dmg}${fmt(ws.dmgBonus)}</li><li>Complexión: <b>${b.build}</b> (hombros ${b.shoulder} cm)</li><li>Pasos estrechos: cabes sin tirada por aperturas ≥ <b>${b.shoulder + 4} cm</b></li><li>Techos: pasas erguido bajo ≥ <b>${c.body.h + 5} cm</b></li><li>Alcance en vertical: <b>${b.reach} cm</b></li><li>Capacidad de carga: <b>${b.carry} kg</b> (llevas ${b.load})</li><li>Modificadores físicos: ${mods}</li>${b.speedMod ? `<li>Velocidad ${b.speedMod}</li>` : ''}</ul>`;
+const PREV_NPC = [
+  { name: 'Guardia', personality: 'cansado y desconfiado', taste: { musculo: 1, elegancia: -1, rudeza: 0, figura: 0, exotico: -1, juventud: 0, madurez: 1 } },
+  { name: 'Mercader', personality: 'astuto y encantador', taste: { musculo: 0, elegancia: 1, rudeza: -1, figura: 1, exotico: 0, juventud: 1, madurez: 0 } },
+  { name: 'Sacerdotisa', personality: 'serena y enigmática', taste: { musculo: 0, elegancia: 0, rudeza: -1, figura: -1, exotico: -1, juventud: 0, madurez: 1 } },
+  { name: 'Bardo', personality: 'bromista y dramático', taste: { musculo: 0, elegancia: 1, rudeza: 1, figura: 1, exotico: 1, juventud: 0, madurez: 0 } }];
+function drawSpr(cv, ch, scale = 4) {
+  const s = spriteFor(ch); cv.width = SW * scale; cv.height = SH * scale; const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+  const gr = g.createRadialGradient(cv.width / 2, cv.height * .8, 10, cv.width / 2, cv.height * .8, cv.width * .7); gr.addColorStop(0, '#4a3a2c'); gr.addColorStop(1, '#241912'); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
+  g.drawImage(s, 0, 0, cv.width, cv.height);
+}
+function previewHTML(c) {
+  const b = bodyStats(c), ws = weaponAttack(c);
+  const imp = PREV_NPC.map(n => { const i = impression(c, n); return `<div class="pb"><span>${n.name}</span><span><span class="tag ${i.score > 0 ? 'on' : ''}">${i.label}</span> <span class="small muted">${i.reasons.map(r => r.text).join('; ')}</span></span></div>`; }).join('');
+  return `<div class="grid3" style="margin:8px 0"><div class="ability">PG<b>${c.maxHp}</b></div><div class="ability">CA<b>${c.ac}</b></div><div class="ability">Vel.<b>${c.speed + b.speedMod}</b></div></div>
+  <div class="small"><b>${esc(c.name || 'Sin nombre')}</b> · ${RACES[c.raceId].name} ${CLASSES[c.classId].name}<br><span class="muted">${esc(describeLook(c))}</span></div>
+  <ul class="tight small"><li>Ataque: ${ws.w.name} ${fmt(ws.bonus)} / ${ws.w.dmg}${fmt(ws.dmgBonus)}</li><li>Hombros ${b.shoulder} cm: cabes por aperturas ≥ <b>${b.shoulder + 4} cm</b></li><li>Techos: erguido bajo ≥ <b>${c.body.h + 5} cm</b> · alcance ${b.reach} cm</li><li>Carga ${b.load}/${b.carry} kg</li></ul>
+  <div class="hideM"><h3 style="font-size:.95em">Cómo te ven los NPC</h3>${imp}</div>`;
 }
 function bindCreator() {
-  const cr = A.cr, re = () => render(), up = () => { $('#preview').innerHTML = previewHTML(); };
-  up(); const on = (id, fn, ev = 'input') => { const e = $(id); if (e) e.addEventListener(ev, fn); };
+  const cr = A.cr, Lk = cr.look, keep = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
+  const redraw = () => { let c; try { c = buildCharacter(cr); } catch (e) { $('#preview').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; } drawSpr($('#spr'), c); $('#preview').innerHTML = previewHTML(c); };
+  redraw(); const on = (id, fn, ev = 'input') => { const e = $(id); if (e) e.addEventListener(ev, fn); };
   $('#back').onclick = () => { A.view = 'home'; render(); };
-  $('#rand').onclick = () => { cr.raceId = pick(Object.keys(RACES)); cr.classId = pick(Object.keys(CLASSES)); cr.name = pick(NAMES); cr.base = recommended(cr.classId); cr.body = randomBody(cr.raceId); cr.look.emoji = pick(EMOJIS); cr.look.color = '#' + [0, 0, 0].map(() => (80 + rnd(150)).toString(16)).join(''); crDefaults(cr); re(); };
-  on('#cname', e => cr.name = e.target.value); on('#bg', e => cr.bg = e.target.value);
-  on('#race', e => { cr.raceId = e.target.value; cr.body = randomBody(cr.raceId); re(); }, 'change'); on('#cls', e => { cr.classId = e.target.value; cr.base = recommended(cr.classId); crDefaults(cr); re(); }, 'change');
-  on('#bh', e => { cr.body.h = +e.target.value; $('#hv').textContent = cr.body.h; up(); }); on('#bw', e => { cr.body.w = +e.target.value; $('#wv').textContent = cr.body.w; up(); }); on('#ba', e => { cr.body.age = +e.target.value; $('#av').textContent = cr.body.age; up(); });
-  on('#hair', e => cr.look.hair = e.target.value); on('#eyes', e => cr.look.eyes = e.target.value); on('#skin', e => cr.look.skin = e.target.value); on('#lnotes', e => cr.look.notes = e.target.value); on('#story', e => cr.backstory = e.target.value); on('#color', e => cr.look.color = e.target.value);
-  document.querySelectorAll('[data-emo]').forEach(b => b.onclick = () => { cr.look.emoji = b.dataset.emo; re(); });
-  document.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { const k = b.dataset.ab, d = +b.dataset.d, v = cr.base[k] + d; if (v < 8 || v > 15) return; const t = { ...cr.base, [k]: v }; if (pointsSpent(t) > 27) return toast('Sin puntos suficientes.'); cr.base = t; re(); });
-  $('#abrec').onclick = () => { cr.base = recommended(cr.classId); re(); };
-  $('#ab4d6').onclick = () => { const vals = Array.from({ length: 6 }, () => { const r = [rnd(6), rnd(6), rnd(6), rnd(6)].sort((a, b) => a - b); return r[1] + r[2] + r[3]; }).sort((a, b) => b - a); CLASSES[cr.classId].prio.forEach((k, i) => cr.base[k] = clamp(vals[i], 8, 15)); toast('Tiradas: ' + vals.join(', ') + ' (limitadas a 8–15 para equilibrar)'); re(); };
-  document.querySelectorAll('[data-chip]').forEach(ch => ch.onclick = () => { const arr = cr[ch.dataset.chip], k = ch.dataset.k, i = arr.indexOf(k); if (i >= 0) arr.splice(i, 1); else if (arr.length < +ch.dataset.lim) arr.push(k); else return toast('Límite alcanzado.'); re(); });
-  $('#save').onclick = () => { if (!cr.name.trim()) return toast('Ponle un nombre.'); const c = buildCharacter(cr); A.chars.push(c); A.charIdx = A.chars.length - 1; store.set('dndmesa.chars', A.chars); store.set('dndmesa.charIdx', A.charIdx); A.view = 'home'; render(); };
+  $('#rand').onclick = () => { cr.raceId = pick(Object.keys(RACES)); cr.classId = pick(Object.keys(CLASSES)); cr.name = pick(NAMES); cr.base = recommended(cr.classId); cr.body = randomBody(cr.raceId); cr.look = randomLook(cr.raceId); crDefaults(cr); keep(); };
+  $('#randlook').onclick = () => { const keepSex = cr.look; cr.look = randomLook(cr.raceId); crDefaults(cr); keep(); };
+  on('#cname', e => { cr.name = e.target.value; redraw(); }); on('#bg', e => cr.bg = e.target.value); on('#free', e => { cr.free = e.target.checked; keep(); }, 'change');
+  on('#race', e => { cr.raceId = e.target.value; cr.body = randomBody(cr.raceId); const d = defaultLook(cr.raceId, Lk.sex); cr.look.skin = d.skin; cr.look.ears = 'auto'; cr.look.horns = 'auto'; cr.look.tail = 'auto'; keep(); }, 'change');
+  on('#cls', e => { cr.classId = e.target.value; cr.base = recommended(cr.classId); crDefaults(cr); keep(); }, 'change');
+  on('#armor', e => { cr.armor = e.target.value; redraw(); }, 'change'); on('#weapon', e => { cr.weapon = e.target.value; redraw(); }, 'change'); on('#shield', e => { cr.shield = e.target.checked; redraw(); }, 'change');
+  on('#bh', e => { cr.body.h = +e.target.value; $('#hv').textContent = cr.body.h; redraw(); }); on('#bw', e => { cr.body.w = +e.target.value; $('#wv').textContent = cr.body.w; redraw(); }); on('#ba', e => { cr.body.age = +e.target.value; $('#av').textContent = cr.body.age; redraw(); });
+  on('#lnotes', e => Lk.notes = e.target.value); on('#story', e => cr.backstory = e.target.value); on('#cape', e => { Lk.cape = e.target.checked; redraw(); }, 'change'); on('#helm', e => { Lk.helm = e.target.checked; redraw(); }, 'change');
+  document.querySelectorAll('[data-opt]').forEach(ch => ch.onclick = () => { const k = ch.dataset.opt, v = ch.dataset.v; Lk[k] = ['muscle', 'bust', 'attire', 'groom'].includes(k) ? +v : v; if (k === 'sex') { if (v === 'f') { Lk.beard = 'none'; if (!Lk.bust) Lk.bust = 2; } else if (v === 'm') Lk.bust = 0; redraw(); return keep(); } ch.parentElement.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === ch)); redraw(); });
+  document.querySelectorAll('[data-sw]').forEach(sw => sw.onclick = () => { Lk[sw.dataset.sw] = sw.dataset.c; sw.parentElement.querySelectorAll('.swc').forEach(x => x.classList.toggle('on', x === sw)); redraw(); });
+  document.querySelectorAll('[data-swc]').forEach(inp => inp.oninput = () => { Lk[inp.dataset.swc] = inp.value; inp.parentElement.querySelectorAll('.swc').forEach(x => x.classList.remove('on')); redraw(); });
+  document.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { const k = b.dataset.ab, d = +b.dataset.d, v = cr.base[k] + d; if (v < (cr.free ? 1 : 8) || v > (cr.free ? 20 : 15)) return; const t = { ...cr.base, [k]: v }; if (!cr.free && pointsSpent(t) > 27) return toast('Sin puntos suficientes.'); cr.base = t; keep(); });
+  $('#abrec').onclick = () => { cr.base = recommended(cr.classId); keep(); };
+  $('#ab4d6').onclick = () => { const vals = Array.from({ length: 6 }, () => { const r = [rnd(6), rnd(6), rnd(6), rnd(6)].sort((a, b) => a - b); return r[1] + r[2] + r[3]; }).sort((a, b) => b - a); CLASSES[cr.classId].prio.forEach((k, i) => cr.base[k] = clamp(vals[i], 8, cr.free ? 20 : 15)); toast('Tiradas: ' + vals.join(', ') + (cr.free ? '' : ' (limitadas a 8–15)')); keep(); };
+  document.querySelectorAll('[data-chip]').forEach(ch => ch.onclick = () => { const arr = cr[ch.dataset.chip], k = ch.dataset.k, i = arr.indexOf(k); if (i >= 0) arr.splice(i, 1); else if (arr.length < +ch.dataset.lim) arr.push(k); else return toast('Límite alcanzado.'); keep(); });
+  const save = () => { if (!cr.name.trim()) return toast('Ponle un nombre.'); const c = buildCharacter(cr); A.chars.push(c); A.charIdx = A.chars.length - 1; store.set('dndmesa.chars', A.chars); store.set('dndmesa.charIdx', A.charIdx); A.view = 'home'; render(); };
+  $('#save').onclick = save; $('#save2').onclick = save;
 }
 
 /* ================= mesa ================= */
@@ -191,25 +221,33 @@ function renderLog() {
 }
 function charHTML(c) {
   const b = bodyStats(c), W = weaponAttack(c), ss = spellStats(c);
-  return `<div class="card"><div class="char"><span style="font-size:2.2em">${esc(c.look.emoji)}</span><div><b>${esc(c.name)}</b><br><span class="muted small">${RACES[c.raceId].name} ${CLASSES[c.classId].name} · ${esc(c.bg)} · PX ${c.xp}</span></div></div>
+  return `<div class="card"><div class="char"><canvas class="port" data-spr="me"></canvas><div><b>${esc(c.name)}</b><br><span class="muted small">${RACES[c.raceId].name} ${CLASSES[c.classId].name} · ${esc(c.bg)} · PX ${c.xp}</span></div></div>
   <div class="grid3" style="margin:8px 0"><div class="ability">PG<b>${c.hp}/${c.maxHp}</b></div><div class="ability">CA<b>${c.ac}</b></div><div class="ability">Vel.<b>${c.speed + b.speedMod}</b></div></div>
   <div class="grid3">${ABILITIES.map(([k, n]) => `<div class="ability">${n.slice(0, 3).toUpperCase()}<b>${c.abilities[k]}</b>${fmt(mod(c.abilities[k]))}</div>`).join('')}</div>
   <p class="small">Ataque: ${W.w.name} ${fmt(W.bonus)}, ${W.w.dmg}${fmt(W.dmgBonus)}${ss ? ` · Conjuros: ataque ${fmt(ss.atk)}, CD ${ss.dc}, espacios ${c.slots}/${c.slotsMax}` : ''}</p></div>
   <div class="card"><h3>Cuerpo y entorno</h3><ul class="tight small"><li>${c.body.h} cm, ${c.body.w} kg, ${c.body.age} años — <b>${b.build}</b></li><li>Hombros ${b.shoulder} cm · alcance ${b.reach} cm</li><li>Carga ${b.load}/${b.carry} kg ${b.overloaded ? '<b class="err">(sobrecargado)</b>' : b.encumbered ? '(cargado)' : ''}</li><li>Mods físicos: ${Object.entries(b.mods).filter(([, v]) => v).map(([k, v]) => SKILLS[k][0] + ' ' + fmt(v)).join(', ') || '—'}</li></ul>
-  <p class="muted small">${esc([c.look.hair, c.look.eyes, c.look.skin, c.look.notes].filter(Boolean).join(' · '))}</p></div>
+  <p class="muted small">${esc(describeLook(c))}${c.look.notes ? ' · ' + esc(c.look.notes) : ''}</p></div>
   <div class="card"><h3>Habilidades <span class="muted small">(toca para probar)</span></h3><div class="chips">${Object.entries(SKILLS).map(([k, [n]]) => `<span class="chip ${c.skills.includes(k) ? 'on' : ''}" data-skill="${k}">${n} ${fmt(skillBonus(c, k))}</span>`).join('')}</div>
   <p class="muted small">Salvaciones: ${ABILITIES.map(([k, n]) => `${n.slice(0, 3)} ${fmt(saveBonus(c, k))}${c.saves.includes(k) ? '★' : ''}`).join(' · ')}</p></div>
   ${c.cantrips.length || c.spells.length ? `<div class="card"><h3>Conjuros</h3><div class="chips">${[...c.cantrips, ...c.spells].map(s => `<span class="chip">${SPELLS[s].name}${SPELLS[s].lvl ? ' (1)' : ''}</span>`).join('')}</div></div>` : ''}
   <div class="card"><h3>Equipo · ${c.gold} po</h3><ul class="tight small">${c.inventory.map(i => `<li>${esc(i.name)} ×${i.qty} <span class="muted">(${i.kg} kg)</span></li>`).join('')}</ul></div>
   ${c.backstory ? `<div class="card small"><h3>Historia</h3>${esc(c.backstory)}</div>` : ''}`;
 }
-function bindChar() { document.querySelectorAll('[data-skill]').forEach(e => e.onclick = () => act({ a: 'check', skill: e.dataset.skill, dc: 0 })); }
+function bindChar() { const me = A.state.players[A.pid]; const cv = $('[data-spr=me]'); if (cv && me) drawSpr(cv, me.char, 3); document.querySelectorAll('[data-skill]').forEach(e => e.onclick = () => act({ a: 'check', skill: e.dataset.skill, dc: 0 })); }
 function npcHTML() {
-  const S = A.state, ns = S.scene.npcsHere || []; if (!S.world) return '<div class="card muted">Aún no hay mundo.</div>';
-  return `<div class="card"><h3>NPC presentes ${roleOn(A.cfg, 'npc') ? '<span class="tag on">IA</span>' : '<span class="tag off">automático</span>'}</h3>${ns.length ? ns.map(n => `<div class="pre" style="margin:6px 0"><b>${esc(n.name)}</b> — ${esc(n.role)}<br><span class="muted small">${esc(n.personality)}</span><div class="row" style="margin-top:6px"><input class="grow" data-npcin="${n.id}" placeholder="Háblale a ${esc(n.name)}…"><button class="sm" data-npcgo="${n.id}">Decir</button></div></div>`).join('') : '<p class="muted">No hay NPC en este lugar.</p>'}
-  <button id="amb" ${ns.length ? '' : 'disabled'}>⏳ Pasar un rato (los NPC viven)</button><p class="muted small">Las respuestas aparecen en el Diario.</p></div>`;
+  const S = A.state, ns = S.scene.npcsHere || [], me = S.players[A.pid]; if (!S.world) return '<div class="card muted">Aún no hay mundo.</div>';
+  return `<div class="card"><h3>NPC presentes ${roleOn(A.cfg, 'npc') ? '<span class="tag on">IA</span>' : '<span class="tag off">automático</span>'}</h3>${ns.length ? ns.map(n => { const im = me ? impression(me.char, n) : null; return `<div class="pre" style="margin:8px 0"><div class="char"><canvas class="port" data-nspr="${n.id}" style="width:64px;height:96px"></canvas><div><b>${esc(n.name)}</b> — ${esc(n.role)}<br><span class="muted small">${esc(n.personality)}</span>${im ? `<br><span class="tag ${im.score > 0 ? 'on' : ''}">Actitud hacia ti: ${im.label}</span><div class="muted small">${im.reasons.length ? im.reasons.map(r => (r.like ? '👍 ' : '👎 ') + esc(r.text)).join('<br>') : 'Tu aspecto le es indiferente.'}</div>` : ''}</div></div>
+    <div class="row" style="margin-top:6px"><input class="grow" data-npcin="${n.id}" placeholder="Háblale a ${esc(n.name)}…"><button class="sm" data-npcgo="${n.id}">Decir</button></div>
+    <div class="row" style="margin-top:4px"><button class="sm" data-soc="persuasion" data-n="${n.id}">🤝 Persuadir</button><button class="sm" data-soc="deception" data-n="${n.id}">🎭 Engañar</button><button class="sm" data-soc="intimidation" data-n="${n.id}">😠 Intimidar</button><button class="sm" data-soc="performance" data-n="${n.id}">🎵 Actuar</button></div></div>`; }).join('') : '<p class="muted">No hay NPC en este lugar.</p>'}
+  <button id="amb" ${ns.length ? '' : 'disabled'}>⏳ Pasar un rato (los NPC viven)</button><p class="muted small">Tu aspecto (musculatura, figura, ropa, cicatrices, raza…) influye en cómo te tratan y en las tiradas sociales. Las respuestas aparecen en el Diario.</p></div>`;
 }
-function bindNPC() { document.querySelectorAll('[data-npcgo]').forEach(b => b.onclick = () => { const i = $(`[data-npcin="${b.dataset.npcgo}"]`); if (i.value.trim()) { act({ a: 'talk', npc: b.dataset.npcgo, text: i.value }); i.value = ''; A.tab = 'log'; A.lastHtml = {}; A.logBuilt = false; renderTable(); } }); const a = $('#amb'); if (a) a.onclick = () => { act({ a: 'ambient' }); A.tab = 'log'; A.logBuilt = false; renderTable(); }; }
+function bindNPC() {
+  const S = A.state; document.querySelectorAll('[data-nspr]').forEach(cv => { const n = S.scene.npcsHere.find(x => x.id === cv.dataset.nspr); if (n?.app) drawSpr(cv, npcChar(n), 2); });
+  const toLog = () => { A.tab = 'log'; A.lastHtml = {}; A.logBuilt = false; renderTable(); };
+  document.querySelectorAll('[data-npcgo]').forEach(b => b.onclick = () => { const i = $(`[data-npcin="${b.dataset.npcgo}"]`); if (i.value.trim()) { act({ a: 'talk', npc: b.dataset.npcgo, text: i.value }); i.value = ''; toLog(); } });
+  document.querySelectorAll('[data-soc]').forEach(b => b.onclick = () => { act({ a: 'social', npc: b.dataset.n, skill: b.dataset.soc }); toLog(); });
+  const a = $('#amb'); if (a) a.onclick = () => { act({ a: 'ambient' }); toLog(); };
+}
 function worldHTML() {
   const S = A.state, w = S.world, host = isHost();
   if (!w) return `<div class="card muted">Aún no hay mundo. ${host ? 'Créalo desde la pestaña Diario.' : ''}</div>`;
@@ -259,29 +297,57 @@ function doAction(a, f) {
 function dlg(html, bind) { const d = $('#dlg'); d.innerHTML = html; d.showModal(); bind(d); }
 
 /* ---------- mapa ---------- */
-const COL = { '.': ['#3a2d22', '#342920'], '#': ['#7a6a58'] };
+const hh = (x, y, s = 0) => { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const OUTDOOR = ['aldea', 'ciudad', 'bosque', 'camino', 'pantano', 'montaña'];
 function drawMap() {
   const S = A.state, cv = $('#map'), m = S.scene.map; if (!cv) return; const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.max(cv.parentElement.clientWidth, 560); cv.style.minWidth = '560px'; const W = Math.round(w * dpr), H = Math.round(W * MAP_H / MAP_W); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  const g = cv.getContext('2d'), cs = W / MAP_W; g.clearRect(0, 0, W, H);
+  const g = cv.getContext('2d'), cs = W / MAP_W; g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false;
   if (!m) { g.fillStyle = '#1b1410'; g.fillRect(0, 0, W, H); g.fillStyle = '#b9a687'; g.font = `${cs * .6}px Georgia`; g.textAlign = 'center'; g.fillText('Crea un mundo para comenzar', W / 2, H / 2); return; }
-  g.font = `${cs * .34}px Georgia`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const loc = S.world?.locations.find(l => l.id === S.scene.locId), out = OUTDOOR.includes(loc?.type), swamp = loc?.type === 'pantano', town = ['aldea', 'ciudad'].includes(loc?.type), dung = !out;
+  const floorA = out ? (swamp ? [52, 66, 40] : town ? [92, 84, 62] : [58, 92, 50]) : [74, 66, 58], seed = (loc?.id || 'x').length * 31;
+  g.textBaseline = 'middle'; g.textAlign = 'center';
+  const rect = (x, y, w2, h2, col) => { g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; g.fillRect(x, y, w2, h2); };
+  const tint = (c, k) => c.map(v => clamp(Math.round(v + k), 0, 255));
+  const p = cs / 8; // "píxel" de textura
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
-    const ch = m.rows[y][x], px = x * cs, py = y * cs;
-    g.fillStyle = (x + y) % 2 ? '#3a2d22' : '#342920'; g.fillRect(px, py, cs, cs);
-    if (ch === '#') { g.fillStyle = '#6f6050'; g.fillRect(px, py, cs, cs); g.strokeStyle = '#4a3f33'; g.strokeRect(px + 1, py + 1, cs - 2, cs - 2); }
-    else if (ch === 'T') { g.fillStyle = '#2f5a2c'; g.beginPath(); g.arc(px + cs / 2, py + cs / 2, cs * .38, 0, 7); g.fill(); g.fillStyle = '#3f7a3a'; g.beginPath(); g.arc(px + cs * .42, py + cs * .42, cs * .2, 0, 7); g.fill(); }
-    else if (ch === '~') { g.fillStyle = '#25507a'; g.fillRect(px, py, cs, cs); g.strokeStyle = '#4f86c6'; g.beginPath(); g.moveTo(px + cs * .2, py + cs * .5); g.quadraticCurveTo(px + cs * .35, py + cs * .35, px + cs * .5, py + cs * .5); g.quadraticCurveTo(px + cs * .65, py + cs * .65, px + cs * .8, py + cs * .5); g.stroke(); }
-    else if ('gled'.includes(ch)) { const col = { g: '#a8651f', l: '#7a5a8a', e: '#8a8a3a', d: '#8a4b2a' }[ch]; g.fillStyle = col; g.fillRect(px + 2, py + 2, cs - 4, cs - 4); g.fillStyle = '#fff'; const v = m.vals[x + ',' + y]; g.fillText({ g: '↔', l: '⌄', e: '▲', d: '▮' }[ch], px + cs / 2, py + cs * .34); g.font = `${cs * .27}px Georgia`; g.fillText(ch === 'd' ? v + 'kg' : v, px + cs / 2, py + cs * .7); g.font = `${cs * .34}px Georgia`; }
+    const ch = m.rows[y][x], X = x * cs, Y = y * cs, n = hh(x, y, seed);
+    // suelo con textura
+    rect(X, Y, cs, cs, tint(floorA, (n - .5) * 16 + ((x + y) % 2 ? 4 : 0)));
+    for (let i = 0; i < 5; i++) { const px_ = hh(x, y, i + 3), py_ = hh(x, y, i + 9); rect(X + Math.floor(px_ * 8) * p, Y + Math.floor(py_ * 8) * p, p, p, tint(floorA, (hh(x, y, i + 20) - .5) * 44)); }
+    if (dung && n > .9) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.moveTo(X + cs * .2, Y + cs * .3); g.lineTo(X + cs * .5, Y + cs * .5); g.lineTo(X + cs * .8, Y + cs * .45); g.stroke(); }
+    if (out && !swamp && !town && n > .8) { rect(X + cs * .3, Y + cs * .3, p, p * 2, [90, 130, 70]); rect(X + cs * .6, Y + cs * .6, p, p * 2, [100, 140, 80]); }
+    if (ch === '#') {
+      const base = town ? [112, 84, 62] : [104, 94, 84]; rect(X, Y, cs, cs, base); rect(X, Y, cs, cs * .14, tint(base, 28)); rect(X, Y + cs * .86, cs, cs * .14, tint(base, -34));
+      g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; for (let r = 0; r < 3; r++) { const yy = Y + cs * (.14 + r * .24); g.beginPath(); g.moveTo(X, yy); g.lineTo(X + cs, yy); g.stroke(); const off = (r % 2) * cs * .25; for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(X + off + k * cs * .5, yy); g.lineTo(X + off + k * cs * .5, yy + cs * .24); g.stroke(); } }
+    } else if (ch === 'T') {
+      g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(X + cs * .5, Y + cs * .85, cs * .36, cs * .12, 0, 0, 7); g.fill(); rect(X + cs * .43, Y + cs * .55, cs * .14, cs * .32, [92, 64, 40]);
+      [[.5, .42, .36, [38, 84, 40]], [.38, .36, .26, [52, 110, 50]], [.58, .34, .22, [64, 128, 58]]].forEach(([a, b, r, col]) => { g.fillStyle = `rgb(${col})`; g.beginPath(); g.arc(X + cs * a, Y + cs * b, cs * r, 0, 7); g.fill(); }); g.fillStyle = 'rgba(190,240,150,.35)'; g.beginPath(); g.arc(X + cs * .4, Y + cs * .3, cs * .1, 0, 7); g.fill();
+    } else if (ch === '~') {
+      rect(X, Y, cs, cs, [30 + n * 10, 78 + n * 14, 122 + n * 18]); g.strokeStyle = 'rgba(180,220,255,.45)'; g.lineWidth = 1.5; for (let r = 0; r < 2; r++) { const yy = Y + cs * (.3 + r * .4); g.beginPath(); g.moveTo(X + cs * .1, yy); g.quadraticCurveTo(X + cs * .3, yy - cs * .1, X + cs * .5, yy); g.quadraticCurveTo(X + cs * .7, yy + cs * .1, X + cs * .9, yy); g.stroke(); }
+    } else if ('gled'.includes(ch)) {
+      const v = m.vals[x + ',' + y], col = { g: [150, 96, 38], l: [112, 84, 130], e: [136, 136, 62], d: [128, 72, 40] }[ch];
+      if (ch === 'g') { rect(X + cs * .15, Y + cs * .05, cs * .7, cs * .9, [20, 14, 12]); rect(X + cs * .1, Y, cs * .12, cs, tint(col, 10)); rect(X + cs * .78, Y, cs * .12, cs, tint(col, -10)); }
+      else if (ch === 'd') { rect(X + cs * .12, Y + cs * .06, cs * .76, cs * .88, tint(col, -10)); for (let k = 1; k < 4; k++) rect(X + cs * .12, Y + cs * (.06 + k * .22), cs * .76, 1, tint(col, -40)); rect(X + cs * .68, Y + cs * .5, cs * .1, cs * .1, [220, 180, 70]); }
+      else if (ch === 'l') { rect(X, Y, cs, cs * .3, tint(col, -30)); for (let k = 0; k < 4; k++) rect(X + cs * (.05 + k * .24), Y + cs * .3, cs * .12, cs * .12, tint(col, 20)); }
+      else { rect(X + cs * .05, Y + cs * .35, cs * .9, cs * .6, tint(col, -20)); rect(X + cs * .05, Y + cs * .3, cs * .9, cs * .12, tint(col, 30)); }
+      g.fillStyle = '#fff'; g.font = `bold ${cs * .27}px Georgia`; g.strokeStyle = '#000'; g.lineWidth = 3; const lab = ch === 'd' ? v + 'kg' : v + 'cm'; g.strokeText(lab, X + cs / 2, Y + cs * .5); g.fillText(lab, X + cs / 2, Y + cs * .5);
+    }
   }
-  const turn = S.combat.active ? S.combat.turn?.tokenId : null;
+  // viñeta
+  const vg = g.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  const turn = S.combat.active ? S.combat.turn?.tokenId : null; g.font = `${cs * .34}px Georgia`;
   for (const t of S.scene.tokens) {
-    if (t.dead && t.kind === 'monster') continue; const cx = t.x * cs + cs / 2, cy = t.y * cs + cs / 2, r = cs * .4, down = t.pid && t.hp <= 0;
-    if (t.id === turn) { g.strokeStyle = '#e0a93b'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 3, 0, 7); g.stroke(); }
-    if (t.id === A.sel) { g.strokeStyle = '#ff5544'; g.setLineDash([4, 3]); g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r + 5, 0, 7); g.stroke(); g.setLineDash([]); }
-    g.globalAlpha = down ? .4 : 1; g.fillStyle = t.color || '#888'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.lineWidth = t.pid === A.pid ? 3 : 1.5; g.strokeStyle = t.pid === A.pid ? '#fff' : '#000'; g.stroke();
-    g.font = `${cs * .5}px sans-serif`; g.fillStyle = '#fff'; g.fillText(down ? '💤' : (t.emoji || '?'), cx, cy + 1); g.globalAlpha = 1;
-    g.fillStyle = '#000'; g.fillRect(cx - r, cy + r + 1, r * 2, 4); g.fillStyle = t.hp / t.maxHp > .5 ? '#5fa05a' : t.hp / t.maxHp > .25 ? '#e0a93b' : '#c0392b'; g.fillRect(cx - r, cy + r + 1, r * 2 * Math.max(0, t.hp) / t.maxHp, 4); g.font = `${cs * .34}px Georgia`;
+    if (t.dead && t.kind === 'monster') continue; const cx = t.x * cs + cs / 2, cy = t.y * cs + cs / 2, r = cs * .42, down = t.pid && t.hp <= 0;
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(cx, cy + r * .9, r * .9, r * .3, 0, 0, 7); g.fill();
+    if (t.id === turn) { g.strokeStyle = '#e0a93b'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 4, 0, 7); g.stroke(); }
+    if (t.id === A.sel) { g.strokeStyle = '#ff5544'; g.setLineDash([4, 3]); g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r + 6, 0, 7); g.stroke(); g.setLineDash([]); }
+    g.globalAlpha = down ? .45 : 1;
+    const pl = t.pid && S.players[t.pid];
+    if (pl) { drawPortrait(g, spriteFor(pl.char), cx, cy, r); g.imageSmoothingEnabled = false; g.lineWidth = t.pid === A.pid ? 3 : 2; g.strokeStyle = t.pid === A.pid ? '#fff' : (pl.char.look.color || '#888'); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); }
+    else { g.fillStyle = t.color || '#888'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#1a0f0a'; g.stroke(); g.font = `${cs * .52}px sans-serif`; g.fillStyle = '#fff'; g.fillText(t.emoji || '?', cx, cy + 1); }
+    if (down) { g.font = `${cs * .45}px sans-serif`; g.fillText('💤', cx, cy); } g.globalAlpha = 1;
+    g.fillStyle = '#000'; g.fillRect(cx - r, cy + r + 2, r * 2, 5); g.fillStyle = t.hp / t.maxHp > .5 ? '#5fa05a' : t.hp / t.maxHp > .25 ? '#e0a93b' : '#c0392b'; g.fillRect(cx - r + 1, cy + r + 3, (r * 2 - 2) * Math.max(0, t.hp) / t.maxHp, 3); g.font = `${cs * .34}px Georgia`;
     if (t.raging) { g.fillStyle = '#f55'; g.fillText('🔥', cx + r, cy - r); }
   }
 }

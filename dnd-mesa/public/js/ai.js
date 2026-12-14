@@ -86,9 +86,9 @@ export function dmSystem(state, players) {
   return `${rulesBlock}\n\nMUNDO: ${w ? `${w.name} — ${w.summary} Tono: ${w.tone}.` : 'sin definir'}\nLUGAR ACTUAL: ${loc ? `${loc.name} (${loc.type}) — ${loc.desc}` : 'desconocido'}\nLUGARES CONOCIDOS: ${(w?.locations || []).map(l => `${l.id}=${l.name}`).join(', ')}\nNPC PRESENTES: ${npcs || 'ninguno'}\nENEMIGOS EN ESCENA: ${mons || 'ninguno'}${state.combat.active ? ' (EN COMBATE)' : ''}\nGANCHO: ${w?.hook || ''}\nGRUPO:\n${party}`;
 }
 
-export function npcSystem(world, npc) {
+export function npcSystem(world, npc, extra = '') {
   return `Eres ${npc.name}, ${npc.role} en el mundo "${world?.name}". Personalidad: ${npc.personality}. Forma de hablar: ${npc.voice}. Sabes: ${npc.knows}. Secreto (no lo reveles fácilmente): ${npc.secret}.
-Responde SIEMPRE en español, en primera persona y en personaje, en 1-3 frases. Puedes añadir una breve acción entre asteriscos. No rompas el personaje ni menciones reglas o dados.`;
+Responde SIEMPRE en español, en primera persona y en personaje, en 1-3 frases. Puedes añadir una breve acción entre asteriscos. No rompas el personaje ni menciones reglas o dados.${extra}`;
 }
 
 export function worldPrompt(userIdea) {
@@ -175,13 +175,15 @@ export function offlineDM(state, player, text) {
 export function offlineOutcome(skill, success) { return success ? pick(FLAVOR[skill] || ['Lo consigues.']) : pick(FAIL); }
 
 /* ---------- NPC sin IA ---------- */
-export function offlineNPC(npc, text) {
+const PRE = { hostil: '*te mira con desprecio* ', receloso: '*te observa con recelo* ', neutral: '', amistoso: '*sonríe* ', encantado: '*se muestra encantado* ' };
+export function offlineNPC(npc, text, label = 'neutral', outcome = '') {
   const t = norm(text);
+  if (outcome) return (PRE[label] || '') + (/tuvo/.test(outcome) ? pick(['Está bien, me has convencido. Te escucho.', 'Hmm... tienes algo. Hablemos entonces.', 'De acuerdo, no sé por qué, pero te creo.']) : pick(['No me tomes por tonto. Vete.', 'Eso no funcionará conmigo.', 'Prueba suerte con otro.']));
   const topics = [[/rumor|noticia|que (se )?cuenta|novedad/, `*se inclina* Dicen por ahí que ${npc.knows}.`], [/precio|compr|vend|cuanto/, '*sonríe* Todo tiene su precio, forastero. Primero dime qué buscas.'],
     [/camino|donde|como llego|direccion/, 'Sigue el sendero principal y no te apartes al caer la noche.'], [/mision|trabajo|ayuda|encargo/, 'Hay problemas, sí... pero no los cuento a cualquiera. Demuestra tu valía.'],
     [/secreto|ocultas|miente/, '*frunce el ceño* ¿Qué insinúas? No tengo nada que esconder.'], [/hola|saludo|buenas/, `Bienvenido. Soy ${npc.name}, ${npc.role}.`], [/adios|me voy|hasta/, 'Que el camino te sea leve.']];
-  for (const [re, line] of topics) if (re.test(t)) return line;
-  return pick(['*te mira con atención* Interesante... sigue.', 'Hmm. Eso es asunto serio. ¿Por qué quieres saberlo?', `*${npc.personality.split(' ')[0]}* No sé si debería hablar de eso.`]);
+  for (const [re, line] of topics) if (re.test(t)) return (PRE[label] || '') + line;
+  return (PRE[label] || '') + pick(['*te mira con atención* Interesante... sigue.', 'Hmm. Eso es asunto serio. ¿Por qué quieres saberlo?', `*${npc.personality.split(' ')[0]}* No sé si debería hablar de eso.`]);
 }
 export function offlineAmbient(npc) {
   return pick([`*${npc.name} ordena sus cosas, tarareando.*`, `*${npc.name} mira de reojo a los recién llegados.*`, `*${npc.name} murmura algo y escribe una nota.*`, `*${npc.name} se asoma a la puerta, inquieto.*`]);

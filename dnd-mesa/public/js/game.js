@@ -3,6 +3,7 @@ import { MONSTERS, SPELLS, WEAPONS, SKILLS, CLASSES, RACES, ARMOR } from './data
 import { rnd, pick, uid, mod, rollDice, d20, d20str, dist, fmt, skillBonus, saveBonus, obstacleCheck, bodyStats, weaponAttack, spellStats, clamp } from './rules.js';
 import { callLLM, roleOn, dmSystem, npcSystem, worldPrompt, extractJSON, normalizeWorld, offlineWorld, parseDirectives, offlineDM, offlineOutcome, offlineNPC, offlineAmbient } from './ai.js';
 import { buildName } from './rules.js';
+import { describeLook, socialBonus, impression, ensureNpcLooks } from './looks.js';
 
 export const MAP_W = 20, MAP_H = 13;
 const OBST = { g: 'gap', l: 'low', e: 'ledge', d: 'door', '~': 'water' };
@@ -73,6 +74,7 @@ export class Game {
       case 'potion': this.potion(from); break;
       case 'endturn': this.endTurn(from); break;
       case 'talk': this.talk(from, m.npc, String(m.text || '').slice(0, 400)); break;
+      case 'social': this.social(from, m.npc, m.skill); break;
       case 'rest': this.rest(from); break;
       case 'ambient': this.ambient(); break;
       case 'travel': if (this.isHost(from)) this.travel(m.loc); break;
@@ -114,7 +116,7 @@ export class Game {
   }
   queueDM(fn) { this.queue = this.queue.then(async () => { this.state.thinking = true; this.emit(); try { await fn(); } catch (e) { this.log('Sistema', 'Error del DM: ' + e.message); } this.state.thinking = false; this.emit(); }); }
   transcript() { return this.state.log.slice(-16).map(l => (l.kind === 'dm' ? 'DM' : l.who) + ': ' + l.text).join('\n'); }
-  partyInfo() { return Object.values(this.state.players).map(p => ({ name: p.char.name, race: RACES[p.char.raceId].name, cls: CLASSES[p.char.classId].name, hp: p.char.hp, maxHp: p.char.maxHp, body: `${p.char.body.h} cm, ${p.char.body.w} kg (${bodyStats(p.char).build}), ${p.char.body.age} años` })); }
+  partyInfo() { return Object.values(this.state.players).map(p => ({ name: p.char.name, race: RACES[p.char.raceId].name, cls: CLASSES[p.char.classId].name, hp: p.char.hp, maxHp: p.char.maxHp, body: `${p.char.body.h} cm, ${p.char.body.w} kg (${bodyStats(p.char).build}), ${p.char.body.age} años; aspecto: ${describeLook(p.char)}` })); }
   async dmRespond(p, text) {
     let r;
     if (roleOn(this.cfg, 'dm')) {
@@ -153,7 +155,7 @@ export class Game {
       if (roleOn(this.cfg, 'world')) { try { const raw = await callLLM(this.cfg, 'world', 'Eres un diseñador de mundos de fantasía para D&D 5e. Respondes solo JSON válido.', [{ role: 'user', content: worldPrompt(idea) }], { maxTokens: 2200, temperature: 1, json: true }); w = normalizeWorld(extractJSON(raw)); }
         catch (e) { this.log('Sistema', `La IA creadora de mundos falló (${e.message}); uso el generador automático.`); } }
       if (!w) w = normalizeWorld(offlineWorld(idea));
-      this.state.world = w; this.state.npcMem = {};
+      ensureNpcLooks(w); this.state.world = w; this.state.npcMem = {};
       this.log('Dungeon Master', `🌍 **${w.name}** — ${w.summary}\nGancho: ${w.hook}`, 'dm');
       this.travel(w.locations[0].id, false);
     });
@@ -161,7 +163,7 @@ export class Game {
   travel(locId, quiet) {
     const S = this.state, loc = S.world?.locations.find(l => l.id === locId); if (!loc) return;
     S.scene.locId = locId; S.scene.map = genMap(loc); S.combat = { active: false, order: [], idx: 0, round: 0, turn: null };
-    S.scene.npcsHere = S.world.npcs.filter(n => n.loc === locId);
+    ensureNpcLooks(S.world); S.scene.npcsHere = S.world.npcs.filter(n => n.loc === locId);
     S.scene.tokens = S.scene.tokens.filter(t => t.kind === 'pc');
     S.scene.tokens.forEach(t => { const c = this.freeNear(1, 5 + (Object.keys(S.players).indexOf(t.pid) % 5)); t.x = c.x; t.y = c.y; t.raging = false; });
     const npcs = S.scene.npcsHere.length ? ` Aquí están: ${S.scene.npcsHere.map(n => `${n.name} (${n.role})`).join(', ')}.` : '';
@@ -179,16 +181,26 @@ export class Game {
   }
 
   /* ---------- NPC ---------- */
-  async talk(pid, npcId, text) {
+  attitudeNote(char, npc, im, outcome) { return `\nASPECTO DEL JUGADOR: ${describeLook(char)}.\nTU ACTITUD INICIAL HACIA SU ASPECTO: ${im.label} (${im.reasons.map(r => r.text).join('; ') || 'sin opinión especial'}). Deja que esto matice tu trato (tono, cortesía, desconfianza) sin mencionar números ni reglas.${outcome ? '\nRESULTADO DE SU INTENTO SOCIAL (ya resuelto): ' + outcome + '. Reacciona en consecuencia.' : ''}`; }
+  social(pid, npcId, skill) {
+    const p = this.pc(pid), npc = this.state.world?.npcs.find(n => n.id === npcId); if (!p || !npc || !['persuasion', 'deception', 'intimidation', 'performance'].includes(skill)) return;
+    const sb = socialBonus(p.char, npc, skill), dc = skill === 'intimidation' ? 12 : clamp(13 - sb.im.score, 7, 19);
+    const res = this.runCheck(p.char, skill, dc, { bonus: sb.mod });
+    this.log(p.name, `🎭 ${p.char.name} intenta ${SKILLS[skill][0].toLowerCase()} con ${npc.name} (actitud: ${sb.im.label}).\n🎲 ${res.text}${sb.mod ? ` [aspecto ${fmt(sb.mod)}: ${sb.reasons.join('; ') || '—'}]` : ''}`, 'roll');
+    const verb = { persuasion: 'persuadirte', deception: 'engañarte', intimidation: 'intimidarte', performance: 'impresionarte con una actuación' }[skill];
+    this.talk(pid, npcId, `(intenta ${verb})`, `${res.ok ? 'tuvo éxito' : 'fracasó'} al intentar ${verb}`, true);
+  }
+  async talk(pid, npcId, text, outcome, silent) {
     const p = this.pc(pid), S = this.state, npc = S.world?.npcs.find(n => n.id === npcId); if (!p || !npc || !text.trim()) return;
-    this.log(p.name, `(a ${npc.name}) ${text}`, 'player');
+    if (!silent) this.log(p.name, `(a ${npc.name}) ${text}`, 'player');
     const mem = S.npcMem[npcId] = S.npcMem[npcId] || [];
     this.queueDM(async () => {
       let line;
+      const im = impression(p.char, npc);
       if (roleOn(this.cfg, 'npc')) {
-        try { mem.push({ role: 'user', content: `${p.char.name} (${RACES[p.char.raceId].name}, ${bodyStats(p.char).build}) te dice: ${text}` }); line = await callLLM(this.cfg, 'npc', npcSystem(S.world, npc), mem.slice(-12), { maxTokens: 260 }); mem.push({ role: 'assistant', content: line }); }
-        catch (e) { mem.pop(); this.log('Sistema', `La IA de NPC falló (${e.message}); respuesta automática.`); line = offlineNPC(npc, text); }
-      } else line = offlineNPC(npc, text);
+        try { mem.push({ role: 'user', content: `${p.char.name} (${describeLook(p.char)}) te dice: ${text}` }); line = await callLLM(this.cfg, 'npc', npcSystem(S.world, npc, this.attitudeNote(p.char, npc, im, outcome)), mem.slice(-12), { maxTokens: 260 }); mem.push({ role: 'assistant', content: line }); }
+        catch (e) { mem.pop(); this.log('Sistema', `La IA de NPC falló (${e.message}); respuesta automática.`); line = offlineNPC(npc, text, im.label, outcome); }
+      } else line = offlineNPC(npc, text, im.label, outcome);
       this.log(npc.name, line, 'npc');
     });
   }

@@ -15,7 +15,9 @@ Imprime direcciones tipo `http://192.168.1.20:3000`. Todos abren esa dirección 
 **Como app**: iPhone/iPad → Safari → Compartir → *Añadir a pantalla de inicio*. Android → ⋮ → *Instalar app*. Más opciones iOS en `docs/ios-guia.md`.
 
 ## Qué incluye
-- Creador de personajes: 9 razas, 12 clases, compra de puntos (27), habilidades, trasfondo, conjuros.
+- **Creador visual con vista previa en vivo** (pixel art generado por código, sin imágenes externas): cuerpo femenino / masculino / andrógino, musculatura, busto, altura, peso y edad (el sprite crece y engorda/adelgaza), 4 formas de cara, 6 tipos de ojos + color, 6 de cejas, 4 de nariz, 6 de boca + maquillaje, 11 peinados con color, barbas, orejas, cuernos, cola, cicatrices, tatuajes, 14 tonos de piel (incluye fantásticos), ropa (túnica, túnica larga, vestido, chaleco), colores, capa y casco. Armadura, arma y escudo elegidos se dibujan en el personaje. La edad avanzada canosa el cabello y marca arrugas.
+- Creador de reglas: 9 razas, 12 clases, compra de puntos (27) o **modo libre**, habilidades, trasfondo, conjuros.
+- **Tu aspecto cambia el trato de los NPC**: cada NPC tiene su propio rostro y gustos (musculatura, figura, elegancia, rudeza, aspecto exótico, juventud/madurez). Se calcula su actitud (hostil → encantado), que modifica tus pruebas de Persuasión/Engaño/Actuación, y se pasa a la IA de NPC para que el trato cambie en la conversación. La Intimidación depende de tu porte, cicatrices y armadura. El creador te muestra en vivo cómo te ven distintos tipos de NPC.
 - **Cuerpo que importa**: altura, peso y edad determinan ancho de hombros, alcance, carga y modificadores. El mapa tiene obstáculos físicos (pasos estrechos, techos bajos, salientes, puertas pesadas, agua) y cada personaje los resuelve distinto: una gnoma de 100 cm cruza un hueco de 36 cm sin tirada; un guerrero de 180 cm necesita Acrobacias. Pasa el cursor sobre un obstáculo para ver tu requisito.
 - Mesa con mapa en cuadrícula, iniciativa, ataques, conjuros, salvaciones de muerte, furia, ataque furtivo, curación, descansos, dados y diario compartido.
 - 14 monstruos del SRD, generador de mundos con lugares, facciones y NPC.
@@ -33,6 +35,8 @@ Ajustes → ⚙ IA. Cada rol (**DM**, **creador de mundos**, **NPC**) elige su p
 server.js          servidor LAN sin dependencias: estático + WebSocket (salas, retransmisión)
 public/js/game.js  motor de partida (autoridad en el anfitrión)
 public/js/rules.js dados, personaje, cuerpo y obstáculos
+public/js/sprite.js dibujo pixel art por capas (cuerpo, rostro, cabello, ropa, armadura, armas)
+public/js/looks.js opciones de apariencia + reacción social de los NPC
 public/js/data.js  datos SRD (razas, clases, armas, conjuros, monstruos)
 public/js/ai.js    proveedores de IA + generadores/DM/NPC automáticos
 public/js/net.js   red LAN y modo local
