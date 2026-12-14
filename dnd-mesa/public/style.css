@@ -66,3 +66,6 @@ canvas.port{width:96px;height:144px;image-rendering:pixelated;border-radius:8px;
 @media(max-width:760px){.cgrid{grid-template-columns:1fr}canvas.spr{max-width:none;width:auto;height:230px}.hideM{display:none}#preview .small{display:none}.cprev .card{display:flex;gap:10px;align-items:center;padding:8px}.cprev .card>div{flex:1}}
 canvas.mini{width:44px;height:44px;border-radius:50%;image-rendering:pixelated}
 .onlyM{display:none}@media(max-width:1180px){.onlyM{display:block}#save{display:none}}
+
+.ctabs{display:flex;flex-wrap:wrap;gap:4px}.ctabs button{padding:.3em .7em;font-size:.88em}.ctabs button.on{background:var(--gold);color:#1b1410}
+canvas.spr{max-height:66vh;width:auto;max-width:100%}

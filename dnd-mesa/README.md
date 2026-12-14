@@ -15,7 +15,15 @@ Imprime direcciones tipo `http://192.168.1.20:3000`. Todos abren esa dirección 
 **Como app**: iPhone/iPad → Safari → Compartir → *Añadir a pantalla de inicio*. Android → ⋮ → *Instalar app*. Más opciones iOS en `docs/ios-guia.md`.
 
 ## Qué incluye
-- **Creador visual con vista previa en vivo** (pixel art generado por código, sin imágenes externas): cuerpo femenino / masculino / andrógino, musculatura, busto, altura, peso y edad (el sprite crece y engorda/adelgaza), 4 formas de cara, 6 tipos de ojos + color, 6 de cejas, 4 de nariz, 6 de boca + maquillaje, 11 peinados con color, barbas, orejas, cuernos, cola, cicatrices, tatuajes, 14 tonos de piel (incluye fantásticos), ropa (túnica, túnica larga, vestido, chaleco), colores, capa y casco. Armadura, arma y escudo elegidos se dibujan en el personaje. La edad avanzada canosa el cabello y marca arrugas.
+- **Creador de personajes estilo anime en pixel art** (todo generado por código, sin imágenes externas) con vista previa en vivo, zoom al rostro, plantillas y aleatorio por pestaña. Siete categorías:
+  - **Cuerpo**: sexo/complexión, musculatura, busto, caderas, cintura, hombros, altura, peso, edad y color de piel.
+  - **Rostro**: forma de cara, expresión, nariz, 12 bocas (sonrisa, colmillo, gatuna…), labios, rubor, pecas, lunares, orejas y pendientes.
+  - **Ojos**: 11 formas (kawaii, tsurime, tareme, estrellados, felices…), iris con degradado y doble brillo, heterocromía, pupila (redonda/rendija), pestañas, pliegue, sombra de ojos, cejas y su color.
+  - **Cabello**: 25 peinados, 8 flequillos, brillo "anillo de ángel", tinte (degradado, puntas, mechas), mechón rebelde, barbas, lazos/diademas/flores/tiaras.
+  - **Rasgos**: pintura facial, cicatrices, tatuajes, gafas/monóculo/parche/antifaz, orejas de bestia, cuernos, colas.
+  - **Ropa**: 9 atuendos, estampados, 3 colores, mangas, piernas, calzado y guantes. **Accesorios**: sombreros, cinturones, collares, brazales, bufanda, capa, casco.
+  - Armaduras SRD (acolchada → placas), escudo y 16 armas se ven en el personaje.
+- **Fichas del tablero**: los jugadores son muñecos chibi con el pelo, piel y ropa de su personaje y tamaño según su altura; cada uno de los 14 monstruos tiene su propio sprite reconocible (rata, kobold, goblin, esqueleto, zombi, lobo, gnoll, orco, araña, osgo, oso, ogro, osolechuza…) con tamaño proporcional.
 - Creador de reglas: 9 razas, 12 clases, compra de puntos (27) o **modo libre**, habilidades, trasfondo, conjuros.
 - **Tu aspecto cambia el trato de los NPC**: cada NPC tiene su propio rostro y gustos (musculatura, figura, elegancia, rudeza, aspecto exótico, juventud/madurez). Se calcula su actitud (hostil → encantado), que modifica tus pruebas de Persuasión/Engaño/Actuación, y se pasa a la IA de NPC para que el trato cambie en la conversación. La Intimidación depende de tu porte, cicatrices y armadura. El creador te muestra en vivo cómo te ven distintos tipos de NPC.
 - **Cuerpo que importa**: altura, peso y edad determinan ancho de hombros, alcance, carga y modificadores. El mapa tiene obstáculos físicos (pasos estrechos, techos bajos, salientes, puertas pesadas, agua) y cada personaje los resuelve distinto: una gnoma de 100 cm cruza un hueco de 36 cm sin tirada; un guerrero de 180 cm necesita Acrobacias. Pasa el cursor sobre un obstáculo para ver tu requisito.
@@ -41,7 +49,9 @@ Ajustes → ⚙ IA. Cada rol (**DM**, **creador de mundos**, **NPC**) elige su p
 server.js          servidor LAN sin dependencias: estático + WebSocket (salas, retransmisión)
 public/js/game.js  motor de partida (autoridad en el anfitrión)
 public/js/rules.js dados, personaje, cuerpo y obstáculos
-public/js/sprite.js dibujo pixel art por capas (cuerpo, rostro, cabello, ropa, armadura, armas)
+public/js/anime.js  personaje anime pixel art (cuerpo, ropa, armadura, armas); sprite.js lo reexporta
+public/js/face.js   rostro: ojos, cejas, boca, marcas · hair.js: peinados y sombreado de mechones
+public/js/tokens.js fichas chibi y monstruos del tablero · gfx.js: máscaras, sombreado, contorno
 public/js/looks.js opciones de apariencia + reacción social de los NPC
 public/js/data.js  datos SRD (razas, clases, armas, conjuros, monstruos)
 public/js/ai.js    proveedores de IA + generadores/DM/NPC automáticos

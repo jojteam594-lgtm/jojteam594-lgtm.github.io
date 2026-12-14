@@ -2,46 +2,94 @@
 import { RACES } from './data.js';
 import { clamp, rnd, pick } from './rules.js';
 
-export const SKIN_TONES = ['#fde0c8', '#f5c9a6', '#e8b48a', '#d19a6e', '#b57a50', '#8d5a38', '#6b4328', '#4a2e1e', '#a8d08d', '#7fb0c8', '#c8445a', '#8a5aa8', '#9a9a9a', '#d8d0b8'];
-export const HAIR_COLORS = ['#16100c', '#3b2a1e', '#6b4423', '#a2662a', '#d6a84a', '#e8d9a0', '#b5361f', '#8a8a92', '#f0f0f0', '#2a4a8a', '#7a2a8a', '#2f7a4a', '#d85a9a'];
-export const EYE_COLORS = ['#3b2a1e', '#6b4a2a', '#3a7ab8', '#3a8a5a', '#8a8a3a', '#7a7a8a', '#a83a8a', '#c83a2a', '#e0c83a', '#2a2a2a'];
-export const CLOTH_COLORS = ['#8a2a2a', '#b5651d', '#c8932f', '#3a7a3a', '#2a5a8a', '#4a3a8a', '#7a2a6a', '#5a5a5a', '#e8e0d0', '#2a2a2a', '#7a5a3a', '#2a7a7a'];
-export const LIP_COLORS = ['', '#b5524a', '#8a2a3a', '#d8788a', '#5a2a4a', '#2a2a2a'];
+export const SKIN_TONES = ['#fde6d2', '#f8d5b8', '#f0bf9a', '#e0a67c', '#c98c62', '#a56c46', '#80502f', '#5a3822', '#3a2418', '#a8d08d', '#7fb0c8', '#c8445a', '#8a5aa8', '#9a9a9a', '#d8d0b8', '#8aa87a'];
+export const HAIR_COLORS = ['#16100c', '#2b1d16', '#3b2a1e', '#6b4423', '#a2662a', '#c98a3a', '#e0b45a', '#f1e2a8', '#f5f0e6', '#b5361f', '#e8602a', '#8a8a92', '#c8ccd8', '#2a4a8a', '#4a8ae0', '#2aa8b0', '#7a2a8a', '#b07ae0', '#2f7a4a', '#7ac85a', '#d85a9a', '#f4a0c0'];
+export const EYE_COLORS = ['#3b2a1e', '#6b4a2a', '#a8742a', '#3a7ab8', '#58a8e8', '#3a8a5a', '#78c868', '#8a8a3a', '#7a7a8a', '#a83a8a', '#8a4ae0', '#c83a2a', '#e8602a', '#e0c83a', '#2a2a2a', '#40d0d0', '#e0709a'];
+export const CLOTH_COLORS = ['#8a2a2a', '#c83a3a', '#b5651d', '#e8902a', '#c8932f', '#e8d070', '#3a7a3a', '#78b858', '#2a5a8a', '#4a8ad8', '#4a3a8a', '#7a5ad8', '#7a2a6a', '#d85a9a', '#5a5a5a', '#9a9aa8', '#e8e0d0', '#f8f4ec', '#2a2a32', '#7a5a3a', '#2a7a7a', '#4ac8c0'];
+export const LIP_COLORS = ['', '#c8605a', '#8a2a3a', '#d8788a', '#e89aa8', '#5a2a4a', '#2a2a2a', '#b84a8a'];
+export const BOOT_COLORS = ['#5a3a24', '#2a2a32', '#8a5a30', '#e8e0d0', '#8a2a2a', '#2a5a8a'];
 
+const B = [[false, 'No'], [true, 'Sí']];
 export const OPT = {
   sex: [['f', 'Femenino'], ['m', 'Masculino'], ['n', 'Andrógino']],
-  face: [['oval', 'Ovalado'], ['round', 'Redondo'], ['square', 'Cuadrado'], ['heart', 'Corazón']],
-  eyes: [['normal', 'Normales'], ['big', 'Grandes'], ['narrow', 'Rasgados'], ['up', 'Felinos'], ['down', 'Caídos'], ['sleepy', 'Somnolientos']],
-  brows: [['straight', 'Rectas'], ['arched', 'Arqueadas'], ['angled', 'Fieras'], ['thick', 'Pobladas'], ['thin', 'Finas'], ['none', 'Sin cejas']],
-  nose: [['small', 'Pequeña'], ['long', 'Larga'], ['wide', 'Ancha'], ['button', 'Respingona']],
-  mouth: [['neutral', 'Neutra'], ['smile', 'Sonrisa'], ['smirk', 'Sonrisa torcida'], ['frown', 'Seria'], ['open', 'Abierta'], ['full', 'Labios carnosos']],
-  hair: [['short', 'Corto'], ['buzz', 'Rapado'], ['long', 'Largo'], ['pony', 'Coleta'], ['bun', 'Moño'], ['braid', 'Trenza'], ['mohawk', 'Mohicano'], ['curly', 'Rizado'], ['bob', 'Melena corta'], ['wild', 'Salvaje'], ['bald', 'Calvo']],
-  beard: [['none', 'Ninguno'], ['stubble', 'Barba incipiente'], ['mustache', 'Bigote'], ['goatee', 'Perilla'], ['full', 'Barba completa'], ['long', 'Barba larga']],
-  ears: [['auto', 'Según raza'], ['round', 'Redondas'], ['pointed', 'Puntiagudas'], ['long', 'Largas']],
-  horns: [['auto', 'Según raza'], ['none', 'Sin cuernos'], ['short', 'Cuernos cortos'], ['curved', 'Cuernos curvos']],
-  tail: [['auto', 'Según raza'], ['none', 'Sin cola'], ['yes', 'Con cola']],
-  scar: [['none', 'Ninguna'], ['eye', 'Sobre el ojo'], ['cheek', 'Mejilla'], ['mouth', 'Labio']],
+  face: [['oval', 'Ovalado'], ['round', 'Redondo'], ['square', 'Cuadrado'], ['heart', 'Corazón'], ['long', 'Alargado'], ['diamond', 'Diamante']],
+  eyes: [['normal', 'Normales'], ['big', 'Grandes'], ['round', 'Redondos (kawaii)'], ['almond', 'Almendrados'], ['narrow', 'Rasgados'], ['up', 'Felinos (tsurime)'], ['down', 'Caídos (tareme)'], ['sleepy', 'Somnolientos'], ['starry', 'Estrellados'], ['small', 'Pequeños'], ['happy', 'Felices ^ ^']],
+  pupil: [['round', 'Redonda'], ['slit', 'Rendija'], ['hidden', 'Sin pupila']],
+  lash: [['none', 'Sin pestañas'], ['light', 'Ligeras'], ['normal', 'Normales'], ['long', 'Largas']],
+  crease: B, brows: [['straight', 'Rectas'], ['arched', 'Arqueadas'], ['angled', 'Fieras'], ['thick', 'Pobladas'], ['thin', 'Finas'], ['soft', 'Suaves'], ['short', 'Cortas'], ['bushy', 'Muy pobladas'], ['none', 'Sin cejas']],
+  expr: [['neutral', 'Neutral'], ['happy', 'Alegre'], ['serious', 'Seria'], ['angry', 'Enfadada'], ['sad', 'Triste'], ['shy', 'Tímida (sonrojo)'], ['smug', 'Burlona'], ['surprised', 'Sorprendida']],
+  nose: [['small', 'Pequeña'], ['button', 'Respingona'], ['long', 'Larga'], ['wide', 'Ancha'], ['hooked', 'Aguileña'], ['flat', 'Chata']],
+  mouth: [['neutral', 'Neutra'], ['smile', 'Sonrisa'], ['smirk', 'Sonrisa torcida'], ['cat', 'Gatuna  :3'], ['fang', 'Con colmillo'], ['grin', 'Sonrisa amplia'], ['open', 'Abierta'], ['full', 'Labios carnosos'], ['pout', 'Puchero'], ['shy', 'Tímida'], ['tongue', 'Lengua fuera'], ['frown', 'Seria']],
+  blush: [[0, 'Ninguno'], [1, 'Leve'], [2, 'Medio'], [3, 'Intenso']], freckles: B,
+  mole: [['', 'Ninguno'], ['left', 'Lunar izq.'], ['right', 'Lunar der.']],
+  marks: [['none', 'Ninguna'], ['whiskers', 'Bigotes de gato'], ['warpaint', 'Pintura de guerra'], ['tears', 'Lágrimas'], ['star', 'Estrella'], ['runes', 'Runa en la frente'], ['stripes', 'Rayas de tigre'], ['dots', 'Puntos']],
+  faceAcc: [['none', 'Ninguno'], ['glasses_round', 'Gafas redondas'], ['glasses_square', 'Gafas cuadradas'], ['monocle', 'Monóculo'], ['eyepatch', 'Parche en el ojo'], ['domino', 'Antifaz'], ['bandage', 'Tirita en la nariz']],
+  earring: [['none', 'Ninguno'], ['stud', 'Pendientes pequeños'], ['hoop', 'Aros'], ['dangle', 'Colgantes']],
+  ears: [['auto', 'Según raza'], ['round', 'Redondas'], ['small', 'Pequeñas'], ['pointed', 'Puntiagudas'], ['long', 'Largas de elfo']],
+  beastEars: [['none', 'Ninguna'], ['cat', 'Gato'], ['fox', 'Zorro'], ['wolf', 'Lobo'], ['bunny', 'Conejo'], ['dog', 'Perro (caídas)']],
+  horns: [['auto', 'Según raza'], ['none', 'Sin cuernos'], ['short', 'Cortos'], ['curved', 'Curvos'], ['long', 'Largos'], ['ram', 'De carnero']],
+  tail: [['auto', 'Según raza'], ['none', 'Sin cola'], ['yes', 'Demoníaca'], ['cat', 'Gato'], ['fox', 'Zorro'], ['wolf', 'Lobo']],
+  scar: [['none', 'Ninguna'], ['eye', 'Sobre el ojo'], ['cheek', 'Mejilla'], ['mouth', 'Labio'], ['cross', 'Cruz']],
   tattoo: [['none', 'Ninguno'], ['face', 'Runas en el rostro'], ['arm', 'Brazos tribales'], ['neck', 'Cuello']],
-  outfit: [['tunic', 'Túnica y pantalón'], ['robe', 'Túnica larga'], ['dress', 'Vestido'], ['vest', 'Chaleco']],
+  hair: [['short', 'Corto desordenado'], ['crop', 'Corte corto'], ['buzz', 'Rapado'], ['pixie', 'Pixie'], ['bob', 'Bob'], ['bobL', 'Media melena'], ['long', 'Largo liso'], ['wavy', 'Largo ondulado'], ['verylong', 'Larguísimo'], ['hime', 'Hime (princesa)'], ['layered', 'En capas'], ['pony', 'Coleta alta'], ['sidepony', 'Coleta lateral'], ['lowpony', 'Coleta al hombro'], ['twin', 'Coletas dobles'], ['braid', 'Trenza'], ['twinbraid', 'Trenzas dobles'], ['bun', 'Moño'], ['twinbuns', 'Dos moños'], ['spiky', 'Puntiagudo'], ['undercut', 'Undercut'], ['curly', 'Rizado'], ['afro', 'Afro'], ['mohawk', 'Mohicano'], ['wild', 'Salvaje'], ['bald', 'Calvo']],
+  bangs: [['auto', 'Según peinado'], ['none', 'Sin flequillo'], ['blunt', 'Recto'], ['center', 'Partido al centro'], ['side', 'Lateral'], ['wispy', 'Desflecado'], ['messy', 'Revuelto'], ['long', 'Largo sobre un ojo'], ['swept', 'Hacia atrás']],
+  hairMode: [['solid', 'Un solo color'], ['ombre', 'Degradado a las puntas'], ['tips', 'Puntas teñidas'], ['streaks', 'Mechas']], ahoge: B,
+  hairAcc: [['none', 'Ninguno'], ['ribbon', 'Lazo'], ['headband', 'Diadema'], ['clip', 'Pasadores'], ['flower', 'Flor'], ['circlet', 'Cinta con gema'], ['bandana', 'Bandana'], ['tiara', 'Tiara'], ['feather', 'Pluma']],
+  hat: [['none', 'Sin sombrero'], ['hood', 'Capucha'], ['wizard', 'Sombrero de mago'], ['beret', 'Boina'], ['cap', 'Gorra de cuero'], ['straw', 'Sombrero de paja']],
+  beard: [['none', 'Ninguno'], ['stubble', 'Barba incipiente'], ['mustache', 'Bigote'], ['goatee', 'Perilla'], ['full', 'Barba completa'], ['long', 'Barba larga'], ['braided', 'Barba trenzada']],
+  outfit: [['tunic', 'Túnica y pantalón'], ['robe', 'Túnica larga'], ['dress', 'Vestido'], ['vest', 'Chaleco y camisa'], ['gi', 'Kimono / gi'], ['coat', 'Abrigo largo'], ['noble', 'Jubón noble'], ['furs', 'Pieles bárbaras'], ['jerkin', 'Jubón de cuero sin mangas']],
+  pattern: [['none', 'Liso'], ['trim', 'Ribete en bordes'], ['stripes', 'Rayas'], ['plaid', 'Cuadros'], ['dots', 'Lunares'], ['chevron', 'Zigzag'], ['emblem', 'Emblema en el pecho']],
+  sleeves: [['auto', 'Según prenda'], ['none', 'Sin mangas'], ['short', 'Cortas'], ['long', 'Largas']],
+  legwear: [['auto', 'Según prenda'], ['pants', 'Pantalón'], ['shorts', 'Shorts'], ['stockings', 'Medias altas'], ['leggings', 'Mallas'], ['bare', 'Piernas desnudas']],
+  boots: [['boots', 'Botas'], ['tall', 'Botas altas'], ['shoes', 'Zapatos'], ['sandals', 'Sandalias'], ['none', 'Descalzo']],
+  gloves: [['none', 'Sin guantes'], ['full', 'Guantes'], ['fingerless', 'Sin dedos']],
+  belt: [['belt', 'Cinturón'], ['pouch', 'Cinturón y bolsa'], ['sash', 'Faja'], ['bandolier', 'Bandolera'], ['none', 'Ninguno']],
+  neck: [['none', 'Nada'], ['choker', 'Gargantilla'], ['pendant', 'Colgante'], ['amulet', 'Amuleto'], ['chain', 'Cadena'], ['collar', 'Cuello alto']],
+  bracers: [['none', 'Ninguno'], ['bracers', 'Brazales'], ['bangles', 'Pulseras'], ['both', 'Brazales y pulseras']],
+  cape: B, scarf: B, helm: B,
   attire: [[0, 'Harapienta'], [1, 'Sencilla'], [2, 'Cuidada'], [3, 'Elegante']],
   groom: [[0, 'Desaliñado'], [1, 'Normal'], [2, 'Aseado'], [3, 'Impecable']],
   muscle: [[0, 'Frágil'], [1, 'Delgado'], [2, 'Tonificado'], [3, 'Musculoso'], [4, 'Hercúleo']],
-  bust: [[0, 'Plano'], [1, 'Pequeño'], [2, 'Medio'], [3, 'Grande'], [4, 'Muy grande']] };
+  bust: [[0, 'Plano'], [1, 'Pequeño'], [2, 'Medio'], [3, 'Grande'], [4, 'Muy grande']],
+  hips: [[0, 'Estrechas'], [1, 'Ajustadas'], [2, 'Medias'], [3, 'Anchas'], [4, 'Muy anchas']],
+  waist: [[0, 'Muy fina'], [1, 'Fina'], [2, 'Media'], [3, 'Ancha'], [4, 'Robusta']],
+  shoulders: [[0, 'Estrechos'], [1, 'Delgados'], [2, 'Medios'], [3, 'Anchos'], [4, 'Muy anchos']] };
+
+export const PRESETS = [
+  { n: 'Espadachín de pelo azul', sex: 'm', hair: 'short', hairColor: '#2a4a8a', eyeColor: '#58a8e8', eyes: 'up', brows: 'angled', mouth: 'smirk', outfit: 'coat', cloth1: '#2a2a32', cloth2: '#3a3a4a', cloth3: '#c8932f', pattern: 'trim', muscle: 3, boots: 'tall', scarf: true, scarfColor: '#c83a3a' },
+  { n: 'Maga de cabello rosa', sex: 'f', hair: 'twin', hairColor: '#f4a0c0', hairTip: '#b07ae0', hairMode: 'ombre', eyeColor: '#8a4ae0', eyes: 'starry', mouth: 'cat', blush: 2, outfit: 'dress', cloth1: '#7a5ad8', cloth2: '#4a3a8a', cloth3: '#e8d070', pattern: 'trim', hairAcc: 'ribbon', accColor: '#e8d070', legwear: 'stockings', boots: 'shoes', bust: 2 },
+  { n: 'Guerrera pelirroja', sex: 'f', hair: 'pony', hairColor: '#b5361f', eyeColor: '#3a8a5a', eyes: 'almond', brows: 'angled', mouth: 'smirk', scar: 'cheek', outfit: 'jerkin', cloth1: '#7a5a3a', cloth2: '#4a3a2a', cloth3: '#c8932f', muscle: 3, bust: 2, gloves: 'fingerless', bracers: 'bracers', freckles: true, belt: 'pouch' },
+  { n: 'Ladrón encapuchado', sex: 'm', hair: 'wild', hairColor: '#16100c', eyeColor: '#e0c83a', eyes: 'narrow', brows: 'angled', mouth: 'grin', outfit: 'tunic', cloth1: '#3a3a4a', cloth2: '#2a2a32', cloth3: '#8a2a2a', hat: 'hood', cape: true, capeColor: '#2a2a32', belt: 'bandolier', faceAcc: 'domino', muscle: 1 },
+  { n: 'Sacerdotisa de cabello plateado', sex: 'f', hair: 'verylong', hairColor: '#c8ccd8', eyeColor: '#40d0d0', eyes: 'big', mouth: 'smile', expr: 'happy', outfit: 'robe', cloth1: '#f8f4ec', cloth2: '#e8e0d0', cloth3: '#c8932f', pattern: 'trim', hairAcc: 'circlet', neck: 'amulet', ears: 'long', bust: 3 },
+  { n: 'Bárbaro rubio', sex: 'm', hair: 'undercut', hairColor: '#e0b45a', eyeColor: '#3a7ab8', eyes: 'normal', brows: 'thick', mouth: 'grin', beard: 'full', outfit: 'furs', cloth3: '#7a5a3a', muscle: 4, marks: 'warpaint', markColor: '#2a5a8a', gloves: 'none', boots: 'boots', shoulders: 4 },
+  { n: 'Bardo de ojos felices', sex: 'n', hair: 'bob', hairColor: '#2aa8b0', eyeColor: '#2a2a2a', eyes: 'happy', mouth: 'open', expr: 'happy', blush: 1, outfit: 'noble', cloth1: '#7a2a6a', cloth2: '#2a2a32', cloth3: '#e8d070', pattern: 'trim', hat: 'beret', earring: 'dangle', boots: 'tall' },
+  { n: 'Chica gato aventurera', sex: 'f', hair: 'layered', hairColor: '#e8602a', eyeColor: '#78c868', eyes: 'up', mouth: 'cat', blush: 1, beastEars: 'cat', tail: 'cat', outfit: 'vest', cloth1: '#2a7a7a', cloth2: '#ece4d2', cloth3: '#c8932f', marks: 'whiskers', markColor: '#6a3a24', legwear: 'shorts', boots: 'shoes', gloves: 'fingerless', bust: 2 } ];
 
 export function defaultLook(raceId = 'human', sex = 'n') {
   const tiefling = raceId === 'tiefling', dragon = raceId === 'dragonborn', orc = raceId === 'halforc';
-  return { sex, face: 'oval', skin: tiefling ? '#c8445a' : dragon ? '#a8d08d' : orc ? '#8aa87a' : pick(SKIN_TONES.slice(0, 6)), eyes: 'normal', eyeColor: pick(EYE_COLORS), brows: 'straight', nose: 'small', mouth: 'neutral', lips: '',
-    hair: sex === 'f' ? 'long' : 'short', hairColor: pick(HAIR_COLORS.slice(0, 7)), beard: 'none', ears: 'auto', horns: 'auto', tail: 'auto', scar: 'none', tattoo: 'none',
-    outfit: 'tunic', attire: 1, groom: 1, muscle: 1, bust: sex === 'f' ? 2 : 0, cloth1: '#8a2a2a', cloth2: '#5a4a3a', cape: false, helm: false, color: '#c0392b', emoji: '🧙', notes: '', hairTxt: '', eyesTxt: '', skinTxt: '' };
+  return { sex, face: 'oval', skin: tiefling ? '#c8445a' : dragon ? '#a8d08d' : orc ? '#8aa87a' : pick(SKIN_TONES.slice(0, 6)), eyes: 'normal', eyeColor: pick(EYE_COLORS), eyeColor2: '', pupil: 'round', lash: 'normal', crease: false, eyeshadow: '',
+    brows: 'straight', browColor: '', expr: 'neutral', nose: 'small', mouth: 'smile', lips: '', blush: 0, freckles: false, mole: '', marks: 'none', markColor: '#b82838', faceAcc: 'none', earring: 'none',
+    ears: 'auto', beastEars: 'none', horns: 'auto', tail: 'auto', scar: 'none', tattoo: 'none',
+    hair: sex === 'f' ? 'long' : 'short', bangs: 'auto', hairColor: pick(HAIR_COLORS.slice(0, 9)), hairMode: 'solid', hairTip: '#f4a0c0', hairStreak: '#f1e2a8', ahoge: false, hairAcc: 'none', accColor: '#c83a3a', hat: 'none', beard: 'none', beardColor: '',
+    outfit: 'tunic', cloth1: '#8a2a2a', cloth2: '#5a4a3a', cloth3: '#c8932f', pattern: 'none', sleeves: 'auto', legwear: 'auto', boots: 'boots', bootColor: '#5a3a24', gloves: 'none', gloveColor: '', belt: 'belt', neck: 'none', bracers: 'none', cape: false, capeColor: '', scarf: false, scarfColor: '', helm: false, shieldColor: '', hornColor: '',
+    attire: 1, groom: 1, muscle: 1, bust: sex === 'f' ? 2 : 0, hips: 2, waist: 2, shoulders: 2, color: '#c0392b', emoji: '🧙', notes: '', hairTxt: '', eyesTxt: '', skinTxt: '' };
 }
-export function ensureLook(c) { const d = defaultLook(c.raceId, 'n'); c.look = { ...d, ...(c.look || {}) }; for (const k of Object.keys(OPT)) { if (!OPT[k].some(o => String(o[0]) === String(c.look[k]))) c.look[k] = d[k]; } return c.look; }
+export function ensureLook(c) {
+  const d = defaultLook(c.raceId, 'n'); c.look = { ...d, ...(c.look || {}) };
+  for (const k of Object.keys(OPT)) { if (!OPT[k].some(o => String(o[0]) === String(c.look[k]))) c.look[k] = d[k]; }
+  if (c.look.mouth === 'neutral' && !c.look._m) { /* compat */ }
+  return c.look;
+}
 export function randomLook(raceId) {
   const sex = pick(['f', 'm', 'n']); const l = defaultLook(raceId, sex);
-  for (const k of ['face', 'eyes', 'brows', 'nose', 'mouth', 'hair']) l[k] = pick(OPT[k])[0];
-  l.eyeColor = pick(EYE_COLORS); l.hairColor = pick(HAIR_COLORS); l.cloth1 = pick(CLOTH_COLORS); l.cloth2 = pick(CLOTH_COLORS);
-  l.muscle = rnd(4); l.bust = sex === 'f' ? rnd(4) - 1 : sex === 'n' ? rnd(2) - 1 : 0; l.bust = clamp(l.bust, 0, 4); l.beard = sex === 'f' ? 'none' : pick(OPT.beard)[0];
+  for (const k of ['face', 'eyes', 'brows', 'nose', 'mouth', 'hair', 'expr', 'lash', 'bangs']) l[k] = pick(OPT[k])[0];
+  l.eyeColor = pick(EYE_COLORS); l.hairColor = pick(HAIR_COLORS); l.cloth1 = pick(CLOTH_COLORS); l.cloth2 = pick(CLOTH_COLORS); l.cloth3 = pick(CLOTH_COLORS); l.accColor = pick(CLOTH_COLORS);
+  l.muscle = rnd(4); l.bust = sex === 'f' ? rnd(4) - 1 : sex === 'n' ? rnd(2) - 1 : 0; l.bust = clamp(l.bust, 0, 4); l.beard = sex === 'f' ? 'none' : pick(['none', 'none', 'stubble', 'mustache', 'goatee', 'full']);
   if (rnd(5) === 1) l.scar = pick(OPT.scar.slice(1))[0]; if (rnd(6) === 1) l.tattoo = pick(OPT.tattoo.slice(1))[0]; l.attire = rnd(4) - 1; l.groom = rnd(4) - 1; l.lips = pick(LIP_COLORS);
-  l.outfit = sex === 'f' ? pick(['dress', 'tunic', 'robe', 'vest']) : pick(['tunic', 'robe', 'vest']); return l;
+  l.outfit = sex === 'f' ? pick(['dress', 'tunic', 'robe', 'vest', 'noble', 'jerkin']) : pick(['tunic', 'robe', 'vest', 'coat', 'noble', 'jerkin', 'gi']);
+  l.pattern = pick(['none', 'none', 'trim', 'stripes']); l.boots = pick(['boots', 'tall', 'shoes']); l.belt = pick(['belt', 'pouch', 'sash']); if (rnd(4) === 1) l.hat = pick(['hood', 'beret', 'cap']); if (rnd(5) === 1) l.faceAcc = pick(['glasses_round', 'glasses_square', 'monocle']);
+  l.blush = rnd(3) - 1; l.freckles = rnd(5) === 1; l.hips = rnd(4) - 1; l.waist = rnd(4) - 1; l.shoulders = sex === 'm' ? rnd(3) + 1 : rnd(4) - 1; l.hips = clamp(l.hips, 0, 4); l.waist = clamp(l.waist, 0, 4); l.shoulders = clamp(l.shoulders, 0, 4);
+  if (rnd(8) === 1) l.hairMode = pick(['ombre', 'tips', 'streaks']); l.ahoge = rnd(8) === 1; return l;
 }
 
 /* ---------- Lectura de la apariencia ---------- */

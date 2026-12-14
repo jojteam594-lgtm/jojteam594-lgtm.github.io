@@ -3,9 +3,10 @@ import { mod, fmt, rnd, pick, rollDice, buildCharacter, bodyStats, skillBonus, s
 import { PROVIDERS, ROLES, loadConfig, saveConfig, roleOn, callLLM } from './ai.js';
 import { Game, MAP_W, MAP_H } from './game.js';
 import { Net, LocalNet } from './net.js';
-import { OPT, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, LIP_COLORS, defaultLook, randomLook, describeLook, impression, socialBonus, ensureLook, npcChar } from './looks.js';
+import { OPT, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, LIP_COLORS, BOOT_COLORS, PRESETS, defaultLook, randomLook, describeLook, impression, socialBonus, ensureLook, npcChar } from './looks.js';
 import { publicBible } from './bible.js';
 import { spriteFor, drawPortrait, SW, SH } from './sprite.js';
+import { tokenCanvas, drawToken, pcScale, monScale } from './tokens.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,7 +87,7 @@ function homeHTML() {
 }
 function bindHome() {
   document.querySelectorAll('[data-cs]').forEach(cv => { const ch = A.chars[+cv.dataset.cs]; try { drawPortrait(cv.getContext('2d'), spriteFor(ch), 22, 22, 22); } catch {} });
-  $('#newchar').onclick = () => { A.cr = newCr(); A.view = 'creator'; render(); };
+  $('#newchar').onclick = () => { A.cr = newCr(); A.crTab = 'body'; A.crZoom = false; A.view = 'creator'; render(); };
   document.querySelectorAll('[data-pick]').forEach(e => e.onclick = ev => { if (ev.target.dataset.del) return; A.charIdx = +e.dataset.pick; store.set('dndmesa.charIdx', A.charIdx); render(); });
   document.querySelectorAll('[data-del]').forEach(e => e.onclick = () => { if (confirm('¿Borrar este personaje?')) { A.chars.splice(+e.dataset.del, 1); A.charIdx = 0; store.set('dndmesa.chars', A.chars); render(); } });
   $('#solo').onclick = () => start('solo');
@@ -105,7 +106,27 @@ const lim = (cr, n) => cr.free ? 99 : n;
 function chips(name, items, sel, limit) { return `<div class="chips">${items.map(([k, l]) => `<span class="chip ${sel.includes(k) ? 'on' : ''}" data-chip="${name}" data-k="${k}" data-lim="${limit}">${esc(l)}</span>`).join('')}</div><div class="muted small">${sel.length}/${limit > 50 ? '∞' : limit} elegidos</div>`; }
 const optRow = (label, key, arr) => `<label>${label}</label><div class="chips" data-row="${key}">${arr.map(([v, l]) => `<span class="chip ${String(A.cr.look[key]) === String(v) ? 'on' : ''}" data-opt="${key}" data-v="${v}">${l}</span>`).join('')}</div>`;
 const swRow = (label, key, colors) => `<label>${label}</label><div class="sw" data-row="${key}">${colors.map(c => `<span class="swc ${A.cr.look[key] === c ? 'on' : ''}" data-sw="${key}" data-c="${c || ''}" style="background:${c || 'repeating-linear-gradient(45deg,#555,#555 3px,#333 3px,#333 6px)'}" title="${c || 'natural'}"></span>`).join('')}<input type="color" data-swc="${key}" value="${A.cr.look[key] || '#888888'}"></div>`;
+const CATS = [['body', '🧍 Cuerpo'], ['face', '🙂 Rostro'], ['eyes', '👁 Ojos'], ['hair', '💇 Cabello'], ['traits', '✨ Rasgos'], ['clothes', '👗 Ropa'], ['acc', '🎩 Accesorios']];
+const CAT_KEYS = { body: ['muscle', 'bust', 'hips', 'waist', 'shoulders', 'skin'], face: ['face', 'expr', 'nose', 'mouth', 'lips', 'blush', 'freckles', 'mole'], eyes: ['eyes', 'eyeColor', 'pupil', 'lash', 'brows', 'crease'], hair: ['hair', 'bangs', 'hairColor', 'hairMode', 'ahoge', 'hairAcc', 'accColor'], traits: ['marks', 'scar', 'faceAcc', 'tattoo'], clothes: ['outfit', 'pattern', 'cloth1', 'cloth2', 'cloth3', 'legwear', 'boots', 'gloves'], acc: ['hat', 'belt', 'neck', 'bracers'] };
+const COLOR_SETS = { skin: SKIN_TONES, eyeColor: EYE_COLORS, hairColor: HAIR_COLORS, accColor: CLOTH_COLORS, cloth1: CLOTH_COLORS, cloth2: CLOTH_COLORS, cloth3: CLOTH_COLORS, lips: LIP_COLORS };
+const NUM_KEYS = ['muscle', 'bust', 'attire', 'groom', 'hips', 'waist', 'shoulders', 'blush'];
+const withAuto = arr => ['', ...arr];
+function randomizeCat(cr, cat) { const L = cr.look; for (const k of CAT_KEYS[cat]) { if (COLOR_SETS[k]) L[k] = pick(k === 'skin' ? SKIN_TONES.slice(0, 9) : COLOR_SETS[k]); else if (OPT[k]) { if (k === 'bust' && L.sex !== 'f') continue; L[k] = pick(OPT[k])[0]; } } if (cat === 'hair' && L.sex === 'f') L.beard = 'none'; }
+function catPanel(cat, R) {
+  const cr = A.cr, Lk = cr.look, o = (l, k) => optRow(l, k, OPT[k]), c = (l, k, arr) => swRow(l, k, arr);
+  if (cat === 'body') return `${o('Complexión base', 'sex')}${o('Musculatura', 'muscle')}${o('Busto', 'bust')}${o('Caderas', 'hips')}${o('Cintura', 'waist')}${o('Hombros', 'shoulders')}
+    <label>Altura: <b id="hv">${cr.body.h}</b> cm</label><input type="range" id="bh" min="${Math.round(R.h[0] * .85)}" max="${Math.round(R.h[1] * 1.15)}" value="${cr.body.h}">
+    <label>Peso: <b id="wv">${cr.body.w}</b> kg</label><input type="range" id="bw" min="${Math.round(R.w[0] * .7)}" max="${Math.round(R.w[1] * 1.5)}" value="${cr.body.w}">
+    <label>Edad: <b id="av">${cr.body.age}</b> años</label><input type="range" id="ba" min="${R.age[0]}" max="${Math.min(R.age[1], R.age[0] + 150)}" value="${cr.body.age}">${c('Color de piel', 'skin', SKIN_TONES)}`;
+  if (cat === 'face') return `${o('Forma de cara', 'face')}${o('Expresión', 'expr')}${o('Nariz', 'nose')}${o('Boca', 'mouth')}${c('Labios (maquillaje)', 'lips', LIP_COLORS)}${o('Rubor', 'blush')}${o('Pecas', 'freckles')}${o('Lunar', 'mole')}${o('Orejas', 'ears')}${o('Pendientes', 'earring')}`;
+  if (cat === 'eyes') return `${o('Forma de ojos', 'eyes')}${c('Color de ojos', 'eyeColor', EYE_COLORS)}${c('Heterocromía (ojo izquierdo)', 'eyeColor2', withAuto(EYE_COLORS))}${o('Pupila', 'pupil')}${o('Pestañas', 'lash')}${o('Pliegue del párpado', 'crease')}${c('Sombra de ojos', 'eyeshadow', withAuto(CLOTH_COLORS))}${o('Cejas', 'brows')}${c('Color de cejas', 'browColor', withAuto(HAIR_COLORS))}`;
+  if (cat === 'hair') return `${o('Peinado', 'hair')}${o('Flequillo', 'bangs')}${c('Color de cabello', 'hairColor', HAIR_COLORS)}${o('Tinte', 'hairMode')}${Lk.hairMode !== 'solid' ? c(Lk.hairMode === 'streaks' ? 'Color de las mechas' : 'Color de las puntas', Lk.hairMode === 'streaks' ? 'hairStreak' : 'hairTip', HAIR_COLORS) : ''}${o('Mechón rebelde (ahoge)', 'ahoge')}${o('Barba / bigote', 'beard')}${Lk.beard !== 'none' ? c('Color de la barba', 'beardColor', withAuto(HAIR_COLORS)) : ''}${o('Adorno del cabello', 'hairAcc')}${Lk.hairAcc !== 'none' ? c('Color del adorno', 'accColor', CLOTH_COLORS) : ''}`;
+  if (cat === 'traits') return `${o('Marcas / pintura facial', 'marks')}${Lk.marks !== 'none' ? c('Color de la marca', 'markColor', ['#b82838', '#2a5a8a', '#f0f0f0', '#2a2a2a', '#e8d070', '#3a8a5a']) : ''}${o('Cicatriz', 'scar')}${o('Tatuajes', 'tattoo')}${o('Accesorio facial', 'faceAcc')}${o('Orejas de bestia', 'beastEars')}${o('Cuernos', 'horns')}${c('Color de cuernos', 'hornColor', withAuto(['#4a3036', '#d8d0b8', '#2a2a2a', '#c8932f']))}${o('Cola', 'tail')}`;
+  if (cat === 'clothes') return `${o('Atuendo (bajo la armadura)', 'outfit')}${o('Estampado', 'pattern')}${c('Color principal', 'cloth1', CLOTH_COLORS)}${c('Color secundario / pantalón', 'cloth2', CLOTH_COLORS)}${c('Color de acento (ribetes, faja)', 'cloth3', CLOTH_COLORS)}${o('Mangas', 'sleeves')}${o('Piernas', 'legwear')}${o('Calzado', 'boots')}${c('Color del calzado', 'bootColor', BOOT_COLORS)}${o('Guantes', 'gloves')}${c('Color de guantes', 'gloveColor', withAuto(CLOTH_COLORS))}`;
+  return `${o('Sombrero', 'hat')}${o('Cinturón', 'belt')}${o('Cuello', 'neck')}${o('Brazales', 'bracers')}${o('Bufanda', 'scarf')}${Lk.scarf ? c('Color de la bufanda', 'scarfColor', withAuto(CLOTH_COLORS)) : ''}${o('Capa', 'cape')}${Lk.cape ? c('Color de la capa', 'capeColor', withAuto(CLOTH_COLORS)) : ''}${o('Casco', 'helm')}${c('Color del escudo', 'shieldColor', withAuto(CLOTH_COLORS))}${o('Estado de la ropa', 'attire')}${o('Aseo personal', 'groom')}`;
+}
 function creatorHTML() {
+  if (!A.crTab) A.crTab = 'body';
   const cr = A.cr, R = RACES[cr.raceId], C = CLASSES[cr.classId], spent = pointsSpent(cr.base), left = 27 - spent, Lk = cr.look;
   return `<div class="wrap"><div class="row"><button id="back">← Volver</button><h2 class="grow" style="margin:0">Crear personaje</h2><button id="rand">🎲 Todo aleatorio</button><button id="randlook">🎨 Aspecto aleatorio</button></div>
   <div class="cgrid" style="margin-top:10px"><div>
@@ -123,29 +144,26 @@ function creatorHTML() {
     <label>Arma</label><select id="weapon">${Object.entries(WEAPONS).map(([k, w]) => `<option value="${k}" ${(cr.weapon || C.weapon) === k ? 'selected' : ''}>${w.name} (${w.dmg})</option>`).join('')}</select>
     <label><input type="checkbox" id="shield" ${(cr.shield ?? !!C.shield) ? 'checked' : ''}> Escudo (+2 CA)</label></div>
   </div><div>
-  <div class="card"><h3>Cuerpo</h3>${optRow('Complexión base', 'sex', OPT.sex)}${optRow('Musculatura', 'muscle', OPT.muscle)}${optRow('Busto', 'bust', OPT.bust)}
-    <label>Altura: <b id="hv">${cr.body.h}</b> cm</label><input type="range" id="bh" min="${Math.round(R.h[0] * .85)}" max="${Math.round(R.h[1] * 1.15)}" value="${cr.body.h}">
-    <label>Peso: <b id="wv">${cr.body.w}</b> kg</label><input type="range" id="bw" min="${Math.round(R.w[0] * .7)}" max="${Math.round(R.w[1] * 1.5)}" value="${cr.body.w}">
-    <label>Edad: <b id="av">${cr.body.age}</b> años</label><input type="range" id="ba" min="${R.age[0]}" max="${Math.min(R.age[1], R.age[0] + 150)}" value="${cr.body.age}">
-    ${swRow('Color de piel', 'skin', SKIN_TONES)}</div>
-  <div class="card"><h3>Rostro</h3>${optRow('Forma de cara', 'face', OPT.face)}${optRow('Ojos', 'eyes', OPT.eyes)}${swRow('Color de ojos', 'eyeColor', EYE_COLORS)}${optRow('Cejas', 'brows', OPT.brows)}${optRow('Nariz', 'nose', OPT.nose)}${optRow('Boca', 'mouth', OPT.mouth)}${swRow('Labios (maquillaje)', 'lips', LIP_COLORS)}${optRow('Orejas', 'ears', OPT.ears)}</div>
-  <div class="card"><h3>Cabello y vello</h3>${optRow('Peinado', 'hair', OPT.hair)}${swRow('Color de cabello', 'hairColor', HAIR_COLORS)}${optRow('Barba / bigote', 'beard', OPT.beard)}</div>
-  <div class="card"><h3>Rasgos</h3>${optRow('Cuernos', 'horns', OPT.horns)}${optRow('Cola', 'tail', OPT.tail)}${optRow('Cicatriz', 'scar', OPT.scar)}${optRow('Tatuajes', 'tattoo', OPT.tattoo)}</div>
-  <div class="card"><h3>Ropa y presencia</h3>${optRow('Atuendo (bajo la armadura)', 'outfit', OPT.outfit)}${swRow('Color principal', 'cloth1', CLOTH_COLORS)}${swRow('Color secundario', 'cloth2', CLOTH_COLORS)}${optRow('Estado de la ropa', 'attire', OPT.attire)}${optRow('Aseo personal', 'groom', OPT.groom)}
-    <label><input type="checkbox" id="cape" ${Lk.cape ? 'checked' : ''}> Capa</label><label><input type="checkbox" id="helm" ${Lk.helm ? 'checked' : ''}> Casco</label>
-    <label>Notas de aspecto</label><input id="lnotes" value="${esc(Lk.notes)}"><label>Historia</label><textarea id="story" rows="3">${esc(cr.backstory)}</textarea></div>
-  </div><div class="cprev"><div class="card"><canvas id="spr" class="spr"></canvas><div id="preview"></div></div><button class="pri big" id="save" style="text-align:center">✔ Guardar personaje</button></div></div><div class="onlyM"><button class="pri big" id="save2" style="text-align:center">✔ Guardar personaje</button></div></div>`;
+  <div class="card"><h3>Aspecto</h3><div class="row" style="gap:4px;flex-wrap:wrap"><label style="margin:0">Plantillas:</label>${PRESETS.map((p, i) => `<button class="sm" data-preset="${i}">${esc(p.n)}</button>`).join('')}</div>
+    <div class="tabs ctabs" style="margin:8px 0">${CATS.map(([k, l]) => `<button class="${A.crTab === k ? 'on' : ''}" data-ct="${k}">${l}</button>`).join('')}<button class="sm" data-rc="${A.crTab}" title="Aleatorio solo en esta categoría">🎲 Esta pestaña</button></div>
+    ${catPanel(A.crTab, R)}</div>
+  <div class="card"><h3>Notas e historia</h3><label>Notas de aspecto</label><input id="lnotes" value="${esc(Lk.notes)}"><label>Historia</label><textarea id="story" rows="3">${esc(cr.backstory)}</textarea></div>
+  </div><div class="cprev"><div class="card"><canvas id="spr" class="spr"></canvas><div class="row" style="justify-content:center;gap:6px;margin:6px 0"><button class="sm" id="zoomf">🔍 ${A.crZoom ? 'Cuerpo completo' : 'Zoom al rostro'}</button></div><div id="preview"></div></div><button class="pri big" id="save" style="text-align:center">✔ Guardar personaje</button></div></div><div class="onlyM"><button class="pri big" id="save2" style="text-align:center">✔ Guardar personaje</button></div></div>`;
 }
 const PREV_NPC = [
   { name: 'Guardia', personality: 'cansado y desconfiado', taste: { musculo: 1, elegancia: -1, rudeza: 0, figura: 0, exotico: -1, juventud: 0, madurez: 1 } },
   { name: 'Mercader', personality: 'astuto y encantador', taste: { musculo: 0, elegancia: 1, rudeza: -1, figura: 1, exotico: 0, juventud: 1, madurez: 0 } },
   { name: 'Sacerdotisa', personality: 'serena y enigmática', taste: { musculo: 0, elegancia: 0, rudeza: -1, figura: -1, exotico: -1, juventud: 0, madurez: 1 } },
   { name: 'Bardo', personality: 'bromista y dramático', taste: { musculo: 0, elegancia: 1, rudeza: 1, figura: 1, exotico: 1, juventud: 0, madurez: 0 } }];
-function drawSpr(cv, ch, scale = 4) {
-  const s = spriteFor(ch); cv.width = SW * scale; cv.height = SH * scale; const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
-  const gr = g.createRadialGradient(cv.width / 2, cv.height * .8, 10, cv.width / 2, cv.height * .8, cv.width * .7); gr.addColorStop(0, '#4a3a2c'); gr.addColorStop(1, '#241912'); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
-  g.drawImage(s, 0, 0, cv.width, cv.height);
+function drawSpr(cv, ch, scale = 3, face = false) {
+  const s = spriteFor(ch), m = s.meta; let sx = 20, sy = 12, sw = 120, sh = 224;
+  if (face) { sw = sh = Math.round(m.hh * 2.5); sx = Math.round(m.head.x - sw / 2); sy = Math.round(m.head.y - sh * .46); scale = Math.max(2, Math.round(300 / sw)); }
+  cv.width = sw * scale; cv.height = sh * scale; const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+  const gr = g.createRadialGradient(cv.width / 2, cv.height * .8, 10, cv.width / 2, cv.height * .8, cv.width * .8); gr.addColorStop(0, '#5a4a3c'); gr.addColorStop(1, '#241912'); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
+  if (!face) { g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(cv.width / 2, (GROUND_Y - sy) * scale, 30 * scale, 4 * scale, 0, 0, 7); g.fill(); }
+  g.drawImage(s, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
 }
+const GROUND_Y = 233;
 function previewHTML(c) {
   const b = bodyStats(c), ws = weaponAttack(c);
   const imp = PREV_NPC.map(n => { const i = impression(c, n); return `<div class="pb"><span>${n.name}</span><span><span class="tag ${i.score > 0 ? 'on' : ''}">${i.label}</span> <span class="small muted">${i.reasons.map(r => r.text).join('; ')}</span></span></div>`; }).join('');
@@ -156,7 +174,7 @@ function previewHTML(c) {
 }
 function bindCreator() {
   const cr = A.cr, Lk = cr.look, keep = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
-  const redraw = () => { let c; try { c = buildCharacter(cr); } catch (e) { $('#preview').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; } drawSpr($('#spr'), c); $('#preview').innerHTML = previewHTML(c); };
+  const redraw = () => { let c; try { c = buildCharacter(cr); } catch (e) { $('#preview').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; } drawSpr($('#spr'), c, 3, !!A.crZoom); $('#preview').innerHTML = previewHTML(c); };
   redraw(); const on = (id, fn, ev = 'input') => { const e = $(id); if (e) e.addEventListener(ev, fn); };
   $('#back').onclick = () => { A.view = 'home'; render(); };
   $('#rand').onclick = () => { cr.raceId = pick(Object.keys(RACES)); cr.classId = pick(Object.keys(CLASSES)); cr.name = pick(NAMES); cr.base = recommended(cr.classId); cr.body = randomBody(cr.raceId); cr.look = randomLook(cr.raceId); crDefaults(cr); keep(); };
@@ -167,7 +185,11 @@ function bindCreator() {
   on('#armor', e => { cr.armor = e.target.value; redraw(); }, 'change'); on('#weapon', e => { cr.weapon = e.target.value; redraw(); }, 'change'); on('#shield', e => { cr.shield = e.target.checked; redraw(); }, 'change');
   on('#bh', e => { cr.body.h = +e.target.value; $('#hv').textContent = cr.body.h; redraw(); }); on('#bw', e => { cr.body.w = +e.target.value; $('#wv').textContent = cr.body.w; redraw(); }); on('#ba', e => { cr.body.age = +e.target.value; $('#av').textContent = cr.body.age; redraw(); });
   on('#lnotes', e => Lk.notes = e.target.value); on('#story', e => cr.backstory = e.target.value); on('#cape', e => { Lk.cape = e.target.checked; redraw(); }, 'change'); on('#helm', e => { Lk.helm = e.target.checked; redraw(); }, 'change');
-  document.querySelectorAll('[data-opt]').forEach(ch => ch.onclick = () => { const k = ch.dataset.opt, v = ch.dataset.v; Lk[k] = ['muscle', 'bust', 'attire', 'groom'].includes(k) ? +v : v; if (k === 'sex') { if (v === 'f') { Lk.beard = 'none'; if (!Lk.bust) Lk.bust = 2; } else if (v === 'm') Lk.bust = 0; redraw(); return keep(); } ch.parentElement.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === ch)); redraw(); });
+  document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { A.crTab = b.dataset.ct; keep(); });
+  document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { randomizeCat(cr, b.dataset.rc); keep(); });
+  document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => { const p = { ...PRESETS[+b.dataset.preset] }; delete p.n; const keepSkin = Lk.skin; cr.look = { ...defaultLook(cr.raceId, p.sex), ...p, skin: keepSkin }; keep(); });
+  on('#zoomf', () => { A.crZoom = !A.crZoom; keep(); }, 'click');
+  document.querySelectorAll('[data-opt]').forEach(ch => ch.onclick = () => { const k = ch.dataset.opt, v = ch.dataset.v; Lk[k] = NUM_KEYS.includes(k) ? +v : (typeof OPT[k][0][0] === 'boolean' ? v === 'true' : v); if (k === 'sex') { if (v === 'f') { Lk.beard = 'none'; if (!Lk.bust) Lk.bust = 2; } else if (v === 'm') Lk.bust = 0; redraw(); return keep(); } ch.parentElement.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === ch)); redraw(); });
   document.querySelectorAll('[data-sw]').forEach(sw => sw.onclick = () => { Lk[sw.dataset.sw] = sw.dataset.c; sw.parentElement.querySelectorAll('.swc').forEach(x => x.classList.toggle('on', x === sw)); redraw(); });
   document.querySelectorAll('[data-swc]').forEach(inp => inp.oninput = () => { Lk[inp.dataset.swc] = inp.value; inp.parentElement.querySelectorAll('.swc').forEach(x => x.classList.remove('on')); redraw(); });
   document.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { const k = b.dataset.ab, d = +b.dataset.d, v = cr.base[k] + d; if (v < (cr.free ? 1 : 8) || v > (cr.free ? 20 : 15)) return; const t = { ...cr.base, [k]: v }; if (!cr.free && pointsSpent(t) > 27) return toast('Sin puntos suficientes.'); cr.base = t; keep(); });
@@ -341,18 +363,18 @@ function drawMap() {
   // viñeta
   const vg = g.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
   const turn = S.combat.active ? S.combat.turn?.tokenId : null; g.font = `${cs * .34}px Georgia`;
-  for (const t of S.scene.tokens) {
-    if (t.dead && t.kind === 'monster') continue; const cx = t.x * cs + cs / 2, cy = t.y * cs + cs / 2, r = cs * .42, down = t.pid && t.hp <= 0;
-    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(cx, cy + r * .9, r * .9, r * .3, 0, 0, 7); g.fill();
-    if (t.id === turn) { g.strokeStyle = '#e0a93b'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 4, 0, 7); g.stroke(); }
-    if (t.id === A.sel) { g.strokeStyle = '#ff5544'; g.setLineDash([4, 3]); g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r + 6, 0, 7); g.stroke(); g.setLineDash([]); }
-    g.globalAlpha = down ? .45 : 1;
-    const pl = t.pid && S.players[t.pid];
-    if (pl) { drawPortrait(g, spriteFor(pl.char), cx, cy, r); g.imageSmoothingEnabled = false; g.lineWidth = t.pid === A.pid ? 3 : 2; g.strokeStyle = t.pid === A.pid ? '#fff' : (pl.char.look.color || '#888'); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); }
-    else { g.fillStyle = t.color || '#888'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#1a0f0a'; g.stroke(); g.font = `${cs * .52}px sans-serif`; g.fillStyle = '#fff'; g.fillText(t.emoji || '?', cx, cy + 1); }
-    if (down) { g.font = `${cs * .45}px sans-serif`; g.fillText('💤', cx, cy); } g.globalAlpha = 1;
-    g.fillStyle = '#000'; g.fillRect(cx - r, cy + r + 2, r * 2, 5); g.fillStyle = t.hp / t.maxHp > .5 ? '#5fa05a' : t.hp / t.maxHp > .25 ? '#e0a93b' : '#c0392b'; g.fillRect(cx - r + 1, cy + r + 3, (r * 2 - 2) * Math.max(0, t.hp) / t.maxHp, 3); g.font = `${cs * .34}px Georgia`;
-    if (t.raging) { g.fillStyle = '#f55'; g.fillText('🔥', cx + r, cy - r); }
+  const toks = S.scene.tokens.filter(t => !(t.dead && t.kind === 'monster')).sort((a, b) => a.y - b.y);
+  for (const t of toks) {
+    const pl = t.pid && S.players[t.pid], down = pl && t.hp <= 0, sc = pl ? pcScale(pl.char) : monScale(t.mid), w = cs * 1.32 * sc, cx = t.x * cs + cs / 2, base = t.y * cs + cs * .93, fr = Math.max(.34, Math.min(.62, .3 * sc + .1));
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr, cs * .12 + sc * 1.5, 0, 0, 7); g.fill();
+    if (t.id === turn) { g.strokeStyle = '#e0a93b'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr + 4, cs * .17 + sc * 2, 0, 0, 7); g.stroke(); }
+    if (t.id === A.sel) { g.strokeStyle = '#ff5544'; g.setLineDash([4, 3]); g.lineWidth = 2; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr + 7, cs * .2 + sc * 2, 0, 0, 7); g.stroke(); g.setLineDash([]); }
+    if (pl) { g.strokeStyle = t.pid === A.pid ? '#fff' : (pl.char.look.color || '#888'); g.lineWidth = 2; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr, cs * .12 + sc * 1.5, 0, 0, 7); g.stroke(); }
+    g.globalAlpha = down ? .5 : 1;
+    try { drawToken(g, tokenCanvas(pl ? 'pc' : 'm', pl ? pl.char : t.mid), cx, base, w); } catch { g.fillStyle = t.color || '#888'; g.beginPath(); g.arc(cx, base - cs * .4, cs * .35, 0, 7); g.fill(); }
+    if (down) { g.font = `${cs * .45}px sans-serif`; g.fillText('💤', cx, base - cs * .6); } g.globalAlpha = 1;
+    const bw = cs * .84 * Math.max(1, sc * .75), by = base + 2; g.fillStyle = '#000'; g.fillRect(cx - bw / 2, by, bw, 5); g.fillStyle = t.hp / t.maxHp > .5 ? '#5fa05a' : t.hp / t.maxHp > .25 ? '#e0a93b' : '#c0392b'; g.fillRect(cx - bw / 2 + 1, by + 1, (bw - 2) * Math.max(0, t.hp) / t.maxHp, 3); g.font = `${cs * .34}px Georgia`;
+    if (t.raging) { g.fillStyle = '#f55'; g.fillText('🔥', cx + cs * .4, base - w * 1.05); }
   }
 }
 function tileFromEvent(e) { const cv = $('#map'), r = cv.getBoundingClientRect(); return { x: Math.floor((e.clientX - r.left) / r.width * MAP_W), y: Math.floor((e.clientY - r.top) / r.height * MAP_H) }; }
