@@ -5,6 +5,9 @@ const EYES = {
   normal: { w: 1, h: 1, tilt: 0, lid: 0, ir: .62 }, big: { w: 1.12, h: 1.3, tilt: 0, lid: 0, ir: .74 }, round: { w: 1, h: 1.38, tilt: 0, lid: 0, ir: .78 },
   almond: { w: 1.16, h: .9, tilt: .55, lid: .08, ir: .58 }, narrow: { w: 1.1, h: .64, tilt: .25, lid: .18, ir: .56 }, up: { w: 1.1, h: .96, tilt: 1.15, lid: .04, ir: .6 },
   down: { w: 1.1, h: 1.06, tilt: -1.0, lid: .08, ir: .64 }, sleepy: { w: 1.05, h: .82, tilt: -.3, lid: .42, ir: .6 }, starry: { w: 1.12, h: 1.38, tilt: .2, lid: 0, ir: .78, star: 1 },
+  droopy: { w: 1.1, h: 1.0, tilt: -1.6, lid: .2, ir: .62 }, wide: { w: 1.25, h: 1.15, tilt: 0, lid: 0, ir: .6 }, sharp: { w: 1.15, h: .75, tilt: .9, lid: .2, ir: .55 }, doe: { w: 1.05, h: 1.45, tilt: -.2, lid: 0, ir: .82 },
+  hooded: { w: 1.1, h: .85, tilt: -.2, lid: .5, ir: .6 }, sharpcat: { w: 1.2, h: .9, tilt: 1.8, lid: .1, ir: .58 }, oval: { w: .95, h: 1.2, tilt: 0, lid: .05, ir: .7 }, glare: { w: 1.1, h: .8, tilt: .7, lid: .32, ir: .6 },
+  gentle: { w: 1.05, h: 1.1, tilt: -.5, lid: .05, ir: .72 }, tired: { w: 1.0, h: .78, tilt: -.7, lid: .38, ir: .58 }, wink: { w: 1, h: 1, tilt: 0, lid: 0, ir: .68, wink: 1 }, dreamy: { w: 1.1, h: 1.25, tilt: -.3, lid: .22, ir: .8, star: 1 },
   small: { w: .8, h: .78, tilt: 0, lid: 0, ir: .6 }, happy: { w: 1, h: 1, tilt: 0, lid: 0, ir: .6, closed: 1 } };
 const BROWS = { straight: { i: 0, o: 0, th: 1.3, ar: 0 }, arched: { i: .3, o: 1.2, th: 1.2, ar: 1.6 }, angled: { i: 1.8, o: -.8, th: 1.7, ar: 0 }, thick: { i: 0, o: 0, th: 2.4, ar: .4 }, thin: { i: 0, o: .4, th: 1, ar: .6 }, soft: { i: -.6, o: 1.4, th: 1.2, ar: .6 }, short: { i: 0, o: 0, th: 1.6, ar: .4, len: .65 }, bushy: { i: .6, o: 0, th: 3, ar: .5 } };
 const EXPR = { neutral: { i: 0, o: 0, l: 0 }, happy: { i: -.4, o: -.4, l: .8 }, serious: { i: 1.2, o: .2, l: 0 }, angry: { i: 2.2, o: -1.2, l: 0 }, sad: { i: -2, o: 1, l: 0 }, shy: { i: -1.2, o: .6, l: .3, blush: 1 }, smug: { i: .8, o: -.4, l: 0, asym: 1 }, surprised: { i: -.4, o: -.4, l: 2.2 } };
@@ -26,12 +29,12 @@ export function drawFaceBase(G) {
 }
 
 function eye(G, side) {
-  const { B, L, cx, rx, eyeY } = G, st = EYES[L.eyes] || EYES.normal, ew = Math.max(5, Math.round(rx * .64 * st.w)), eh = Math.max(4, Math.round(ew * .9 * st.h)), ex = cx + side * G.eyeDX, ey = eyeY;
+  const { B, L, cx, rx, eyeY } = G, st0 = EYES[L.eyes] || EYES.normal, st = { ...st0, tilt: st0.tilt + (L.eyeTilt - 2) * .45 }, ew = G.ew, eh = G.eh, ex = cx + side * G.eyeDX, ey = eyeY;
   const lashC = mix(hexRGB(G.hairC), [14, 8, 24], .72), lashLen = { none: 0, light: 1, normal: 2, long: 3 }[L.lash || 'normal'] ?? 2, th = (L.lash === 'long' ? 1.8 : 1.4) / (eh / 2);
   const ic = hexRGB(side < 0 && L.eyeColor2 ? L.eyeColor2 : L.eyeColor), shadow = L.eyeshadow ? hexRGB(L.eyeshadow) : null;
   const tiltY = u => -st.tilt * .5 * u, inner = new Set();
   const xs = [Math.floor(ex - ew / 2 - 3), Math.ceil(ex + ew / 2 + 3)], ys = [Math.floor(ey - eh / 2 - 4), Math.ceil(ey + eh / 2 + 3)];
-  if (st.closed) { // ojos felices ^ ^
+  if (st.closed || (st.wink && side > 0)) { // ojos felices ^ ^
     for (let i = -Math.round(ew / 2); i <= Math.round(ew / 2); i++) { const u = i / (ew / 2), y = ey + 1 - Math.round((1 - u * u) * (eh * .38)); B.set(ex + i * 1, y, lashC); B.set(ex + i, y + 1, lashC); }
     for (let k = 1; k <= lashLen; k++) B.set(ex + side * (ew / 2 + k), ey + 1 - k * .5, lashC); return;
   }
@@ -75,7 +78,7 @@ function eye(G, side) {
 
 function brows(G) {
   const { B, L, eyeY, cx, rx } = G, base = BROWS[L.brows]; if (!base) return;
-  const ex = EXPR[L.expr] || EXPR.neutral, st = EYES[L.eyes] || EYES.normal, ew = Math.max(5, Math.round(rx * .64 * st.w)), eh = Math.max(4, Math.round(ew * .9 * st.h));
+  const ex = EXPR[L.expr] || EXPR.neutral, ew = G.ew, eh = G.eh;
   const col = mix(hexRGB(G.browC), [20, 12, 24], .12);
   for (const side of [-1, 1]) {
     const x0 = cx + side * G.eyeDX, asym = ex.asym && side > 0 ? -1.6 : 0;
@@ -113,6 +116,20 @@ function mouth(G) {
   else if (m === 'pout') { S(-1, 0, lip); S(0, 0, lip); S(-1, 1, lip); S(0, 1, lip); S(-1, 2, line); S(0, 2, line); S(-2, 1, line); S(1, 1, line); }
   else if (m === 'shy') { S(-3, 0, line); S(-2, 1, line); S(-1, 0, line); S(0, 1, line); S(1, 0, line); S(2, 1, line); }
   else if (m === 'tongue') { for (let i = -2; i <= 2; i++) S(i, 0, line); S(-1, 1, tongue); S(0, 1, tongue); S(-1, 2, tongue); S(0, 2, mix(tongue, [90, 20, 40], .3)); S(3, -1, line); S(-3, -1, line); }
+  else if (m === 'o') { S(-1, 0, line); S(0, 0, line); S(-1, 1, dark); S(0, 1, dark); S(-1, 2, line); S(0, 2, line); S(-2, 1, line); S(1, 1, line); }
+  else if (m === 'wide') { for (let i = -4; i <= 3; i++) S(i, 0, line); S(-5, -1, line); S(4, -1, line); S(-1, 1, mix(skin[1], lip, .4)); S(0, 1, mix(skin[1], lip, .4)); }
+  else if (m === 'halfL') { S(-3, -1, line); S(-2, 0, line); S(-1, 1, line); S(0, 1, line); S(1, 1, line); S(2, 1, line); }
+  else if (m === 'smirkL') { S(2, 1, line); S(1, 1, line); S(0, 0, line); S(-1, 0, line); S(-2, -1, line); S(-3, -2, line); }
+  else if (m === 'gritted') { for (let i = -3; i <= 3; i++) { S(i, 0, line); S(i, 1, T); S(i, 2, line); } for (let i = -3; i <= 3; i += 2) S(i, 1, mix(T, [170, 160, 180], .6)); S(-4, 1, line); S(4, 1, line); }
+  else if (m === 'pursed') { S(-1, 0, lip); S(0, 0, lip); S(1, 0, lip); S(-2, 0, line); S(2, 0, line); S(-1, 1, line); S(0, 1, line); S(1, -1, line); }
+  else if (m === 'laugh') { for (let i = -3; i <= 3; i++) { S(i, 0, T); S(i, 1, dark); } for (let i = -2; i <= 2; i++) S(i, 2, i === 0 ? tongue : dark); for (let i = -3; i <= 3; i++) S(i, -1, line); S(-4, -2, line); S(4, -2, line); S(-3, 3, line); S(3, 3, line); for (let i = -2; i <= 2; i++) S(i, 3, line); }
+  else if (m === 'sad') { S(-3, 2, line); S(-2, 1, line); S(-1, 0, line); S(0, 0, line); S(1, 0, line); S(2, 1, line); S(3, 2, line); }
+  else if (m === 'bite') { for (let i = -2; i <= 2; i++) S(i, 0, line); S(-1, 1, T); S(0, 1, T); S(-1, 2, lip); S(0, 2, lip); S(1, 1, lip); }
+  else if (m === 'dimple') { S(-3, -1, line); S(-2, 0, line); S(-1, 1, line); S(0, 1, line); S(1, 0, line); S(2, -1, line); S(-4, -1, skin[3]); S(3, -1, skin[3]); S(-1, 2, mix(skin[1], lip, .4)); S(0, 2, mix(skin[1], lip, .4)); }
+  else if (m === 'tiny') { S(-1, 0, line); S(0, 0, line); S(-2, -1, mix(line, skin[1], .5)); S(1, -1, mix(line, skin[1], .5)); }
+  else if (m === 'wavy') { S(-3, 0, line); S(-2, 1, line); S(-1, 0, line); S(0, 1, line); S(1, 0, line); S(2, 1, line); S(3, 0, line); }
+  else if (m === 'snaggle') { for (let i = -2; i <= 2; i++) S(i, 0, line); S(-2, 1, T); S(-2, 2, T); S(1, 1, lip); S(-3, -1, line); S(3, -1, line); }
+  else if (m === 'toothy') { S(-3, -1, line); S(-2, 0, line); for (let i = -1; i <= 1; i++) { S(i, 0, line); S(i, 1, T); } S(0, 2, T); S(-1, 2, line); S(1, 2, line); S(2, 0, line); S(3, -1, line); }
   if (G.tusks) { S(-3, -1, T); S(3, -1, T); S(-3, -2, T); S(3, -2, T); }
 }
 
@@ -153,5 +170,5 @@ function faceAcc(G) {
 }
 
 export function drawFeatures(G) {
-  const { L } = G, st = EYES[L.eyes] || EYES.normal; G.ew = Math.max(5, Math.round(G.rx * .64 * st.w)); G.eh = Math.max(4, Math.round(G.ew * .9 * st.h)); if (!G.dragon) mouth(G); eye(G, -1); eye(G, 1); brows(G); faceExtras(G); faceAcc(G);
+  const { L } = G, st = EYES[L.eyes] || EYES.normal; const k = .82 + (L.eyeSize - 2) * .12; G.ew = Math.max(5, Math.round(G.rx * .64 * st.w * k)); G.eh = Math.max(4, Math.round(G.ew * .9 * st.h * (st.h > 1.2 ? 1 : 1))); if (!G.dragon) mouth(G); eye(G, -1); eye(G, 1); brows(G); faceExtras(G); faceAcc(G);
 }

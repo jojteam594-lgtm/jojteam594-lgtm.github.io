@@ -4,39 +4,16 @@ import { rnd, pick, uid, mod, rollDice, d20, d20str, dist, fmt, skillBonus, save
 import { callLLM, roleOn, dmSystem, npcSystem, worldPrompt, extractJSON, normalizeWorld, offlineWorld, parseDirectives, offlineDM, offlineOutcome, offlineNPC, offlineAmbient } from './ai.js';
 import { buildName } from './rules.js';
 import { normalizeBible, BIBLE_JSON_SHAPE } from './bible.js';
-import { describeLook, socialBonus, impression, ensureNpcLooks } from './looks.js';
+import { describeLook, socialBonus, impression } from './looks.js';
+import { ensureNpcLooks, populate } from './folk.js';
+import { genMap, BLOCKS, rollAtmosphere, sceneText } from './world.js';
 
 export const MAP_W = 20, MAP_H = 13;
 const OBST = { g: 'gap', l: 'low', e: 'ledge', d: 'door', '~': 'water' };
-const BLOCK = new Set(['#', 'T']);
+const BLOCK = BLOCKS;
 
 function seeded(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h += 0x6D2B79F5; let t = Math.imul(h ^ h >>> 15, 1 | h); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-export function genMap(loc) {
-  const R = seeded(loc.id + loc.name), ri = (a, b) => a + Math.floor(R() * (b - a + 1));
-  const g = Array.from({ length: MAP_H }, () => Array(MAP_W).fill('.')), vals = {};
-  const indoor = ['mazmorra', 'cueva', 'ruinas', 'castillo'].includes(loc.type);
-  const setO = (x, y, k) => { g[y][x] = k; vals[x + ',' + y] = k === 'g' ? ri(34, 54) : k === 'l' ? ri(120, 170) : k === 'e' ? ri(150, 260) : k === 'd' ? ri(60, 140) : 0; };
-  const border = () => { for (let x = 0; x < MAP_W; x++) g[0][x] = g[MAP_H - 1][x] = '#'; for (let y = 0; y < MAP_H; y++) g[y][0] = g[y][MAP_W - 1] = '#'; };
-  if (indoor) {
-    border();
-    [7, 13].forEach(wx => { for (let y = 1; y < MAP_H - 1; y++) g[y][wx] = '#';
-      const open = [ri(2, 4), ri(6, 8), ri(10, 11)]; open.forEach((y, i) => { if (i === 0) g[y][wx] = '.'; else setO(wx, y, pick(['g', 'l', 'e', 'd', 'g'])); }); });
-    for (let i = 0; i < 6; i++) { const x = ri(2, MAP_W - 3), y = ri(2, MAP_H - 3); if (g[y][x] === '.' && x !== 7 && x !== 13) g[y][x] = '#'; }
-  } else if (['aldea', 'ciudad'].includes(loc.type)) {
-    border(); for (let i = 0; i < 4; i++) { const bx = ri(3, 15), by = ri(2, 8), bw = ri(3, 4), bh = 3;
-      for (let y = by; y < by + bh && y < MAP_H - 1; y++) for (let x = bx; x < bx + bw && x < MAP_W - 1; x++) g[y][x] = '#';
-      if (by + bh - 1 < MAP_H - 1) setO(bx + 1, by + bh - 1, 'd'); }
-    for (let i = 0; i < 2; i++) setO(ri(2, 17), ri(1, 11), pick(['g', 'g'])); 
-  } else {
-    const d = loc.type === 'bosque' ? 0.2 : loc.type === 'pantano' ? 0.08 : 0.05;
-    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (R() < d && x > 2 && x < MAP_W - 3) g[y][x] = 'T';
-    if (['pantano', 'bosque', 'camino'].includes(loc.type)) { const px = ri(6, 12), py = ri(2, 8); for (let y = py; y < py + 3; y++) for (let x = px; x < px + 4; x++) g[y][x] = '~'; }
-    for (let i = 0; i < 3; i++) setO(ri(4, 16), ri(1, 11), pick(['e', 'l', 'g'])); // troncos, ramas bajas, grietas
-  }
-  for (let y = 4; y < 9; y++) for (let x = 1; x < 3; x++) { g[y][x] = '.'; delete vals[x + ',' + y]; }
-  return { w: MAP_W, h: MAP_H, rows: g.map(r => r.join('')), vals };
-}
 const tileAt = (m, x, y) => (x < 0 || y < 0 || x >= m.w || y >= m.h) ? '#' : m.rows[y][x];
 function setTile(m, x, y, ch) { const r = m.rows[y].split(''); r[x] = ch; m.rows[y] = r.join(''); }
 function line(a, b) { const out = []; let { x, y } = a; const dx = Math.abs(b.x - x), dy = Math.abs(b.y - y), sx = x < b.x ? 1 : -1, sy = y < b.y ? 1 : -1; let e = dx - dy;
@@ -180,19 +157,33 @@ export class Game {
   }
   travel(locId, quiet) {
     const S = this.state, loc = S.world?.locations.find(l => l.id === locId); if (!loc) return;
-    S.scene.locId = locId; S.scene.map = genMap(loc); S.combat = { active: false, order: [], idx: 0, round: 0, turn: null };
-    ensureNpcLooks(S.world); S.scene.npcsHere = S.world.npcs.filter(n => n.loc === locId);
+    const first = !S.scene.locId; S.scene.locId = locId; S.scene.map = genMap(loc, S.world); S.combat = { active: false, order: [], idx: 0, round: 0, turn: null };
+    S.scene.atm = rollAtmosphere(); populate(S.world, loc); ensureNpcLooks(S.world); S.scene.npcsHere = S.world.npcs.filter(n => n.loc === locId);
     S.scene.tokens = S.scene.tokens.filter(t => t.kind === 'pc');
-    S.scene.tokens.forEach(t => { const c = this.freeNear(1, 5 + (Object.keys(S.players).indexOf(t.pid) % 5)); t.x = c.x; t.y = c.y; t.raging = false; });
-    const npcs = S.scene.npcsHere.length ? ` Aquí están: ${S.scene.npcsHere.map(n => `${n.name} (${n.role})`).join(', ')}.` : '';
-    this.log('Dungeon Master', `📍 **${loc.name}** (${loc.type}). ${loc.desc}${npcs}`, 'dm');
+    const m = S.scene.map, y0 = m.info.roadY ? m.info.roadY[0] : 6;
+    S.scene.tokens.forEach((t, i) => { const c = this.freeNear(1, Math.max(1, Math.min(m.h - 2, y0 + (i % 3) - 1 + (i > 2 ? 1 : 0)))); t.x = c.x; t.y = c.y; t.raging = false; });
+    this.placeFolk();
+    const npcs = S.scene.npcsHere.length ? ` Se ve a ${S.scene.npcsHere.length > 6 ? S.scene.npcsHere.length + ' vecinos, entre ellos ' : ''}${S.scene.npcsHere.slice(0, 6).map(n => `${n.name} (${n.role})`).join(', ')}.` : '';
+    this.log('Dungeon Master', `📍 **${loc.name}** (${loc.type}). ${loc.desc} ${sceneText(m, loc, S.scene.atm, S.world)}${npcs}`, 'dm');
+    if (first && ['bosque','camino','aldea','ciudad','pantano','montaña'].includes(loc.type)) this.log('Dungeon Master', `🧭 Vuestra historia empieza aquí, a cielo abierto. El mundo está a vuestro alrededor: explorad, hablad con la gente y seguid el camino.`, 'dm');
     if (!quiet && loc.danger > 0 && loc.monsters?.length && rnd(100) <= 25 * loc.danger) { const id = pick(loc.monsters); this.log('Dungeon Master', '¡Algo se mueve cerca…!', 'dm'); this.spawn(id, Math.max(1, rnd(2) + loc.danger - 1), true); }
+    this.emit();
+  }
+  placeFolk() {
+    const S = this.state, m = S.scene.map; if (!m) return; S.scene.tokens = S.scene.tokens.filter(t => t.kind !== 'npc');
+    const spots = [...(m.spots || [])].sort(() => Math.random() - .5), npcs = S.scene.npcsHere.filter(n => !n.away);
+    for (const n of npcs) { let c = null; while (spots.length && !c) { const sp = spots.pop(); if (!this.occupied(sp.x, sp.y) && sp.x > 3) c = sp; } if (!c) c = this.freeNear(8 + rnd(18), 2 + rnd(12)); if (!c) continue;
+      S.scene.tokens.push({ id: 't' + uid(), kind: 'npc', nid: n.id, name: n.name, x: c.x, y: c.y, ox: c.x, oy: c.y, hp: 1, maxHp: 1, ac: 10, speed: 30 }); }
+  }
+  wander() {
+    const S = this.state, m = S.scene.map; if (!m || S.combat.active) return; const ts = S.scene.tokens.filter(t => t.kind === 'npc'); if (!ts.length) return;
+    for (let i = 0; i < 2; i++) { const t = pick(ts), dx = rnd(3) - 2, dy = rnd(3) - 2; if (!dx && !dy) continue; const x = t.x + dx, y = t.y + dy; if (Math.abs(x - t.ox) > 3 || Math.abs(y - t.oy) > 3) continue; if (this.walkable(x, y) && !this.occupied(x, y, t.id)) { t.x = x; t.y = y; } }
     this.emit();
   }
   spawn(id, n, autoCombat) {
     const S = this.state, M = MONSTERS[id]; if (!M || !S.scene.map) return;
     const existing = S.scene.tokens.filter(t => t.mid === id).length;
-    for (let i = 0; i < n; i++) { const c = this.freeNear(MAP_W - 4 - (i % 3), 3 + (i * 2) % 7); S.scene.tokens.push({ id: 't' + uid(), kind: 'monster', mid: id, name: n + existing > 1 ? `${M.name} ${existing + i + 1}` : M.name, x: c.x, y: c.y, hp: M.hp, maxHp: M.hp, ac: M.ac, speed: M.speed, emoji: M.emoji, color: M.color }); }
+    for (let i = 0; i < n; i++) { const c = this.freeNear((S.scene.map?.w || MAP_W) - 4 - (i % 3), 3 + (i * 2) % 7); S.scene.tokens.push({ id: 't' + uid(), kind: 'monster', mid: id, name: n + existing > 1 ? `${M.name} ${existing + i + 1}` : M.name, x: c.x, y: c.y, hp: M.hp, maxHp: M.hp, ac: M.ac, speed: M.speed, emoji: M.emoji, color: M.color }); }
     this.log('Sistema', `Aparece${n > 1 ? 'n' : ''}: ${n}× ${M.name}.`);
     if (autoCombat && !S.combat.active) this.startCombat();
     this.emit();
@@ -265,7 +256,7 @@ export class Game {
   /* ---------- combate ---------- */
   startCombat(firstId) {
     const S = this.state, foes = S.scene.tokens.filter(t => t.kind === 'monster' && !t.dead); if (!foes.length) return this.log('Sistema', 'No hay enemigos en escena.');
-    const rolls = S.scene.tokens.filter(t => !t.dead && this.hpOf(t) > 0).map(t => { const dex = t.pid ? mod(S.players[t.pid].char.abilities.dex) : mod(MONSTERS[t.mid].dex); const r = d20(dex); return { id: t.id, v: r.total + dex / 100, r }; });
+    const rolls = S.scene.tokens.filter(t => t.kind !== 'npc' && !t.dead && this.hpOf(t) > 0).map(t => { const dex = t.pid ? mod(S.players[t.pid].char.abilities.dex) : mod(MONSTERS[t.mid].dex); const r = d20(dex); return { id: t.id, v: r.total + dex / 100, r }; });
     rolls.sort((a, b) => b.v - a.v); if (firstId) { const i = rolls.findIndex(r => r.id === firstId); if (i > 0) rolls.unshift(...rolls.splice(i, 1)); }
     S.combat = { active: true, order: rolls.map(r => r.id), idx: -1, round: 1, turn: null };
     this.log('⚔ Combate', 'Iniciativa: ' + rolls.map(r => `${this.tok(r.id).name} ${r.r.total}`).join(' · '), 'combat');
@@ -297,7 +288,7 @@ export class Game {
   checkEnd() {
     const S = this.state, C = S.combat; const foes = S.scene.tokens.filter(t => t.kind === 'monster' && !t.dead), pcs = S.scene.tokens.filter(t => t.pid && !t.dead && this.hpOf(t) > 0);
     if (!foes.length) { const xp = S.scene.tokens.filter(t => t.kind === 'monster').reduce((a, t) => a + (MONSTERS[t.mid]?.xp || 0), 0); const live = Object.values(S.players); live.forEach(p => p.char.xp += Math.floor(xp / Math.max(1, live.length)));
-      S.scene.tokens = S.scene.tokens.filter(t => t.kind === 'pc'); this.endCombat(`🏆 ¡Victoria! Cada héroe gana ${Math.floor(xp / Math.max(1, live.length))} PX.`); return true; }
+      S.scene.tokens = S.scene.tokens.filter(t => t.kind !== 'monster'); this.endCombat(`🏆 ¡Victoria! Cada héroe gana ${Math.floor(xp / Math.max(1, live.length))} PX.`); return true; }
     if (!pcs.length) { this.endCombat('☠ El grupo ha caído…'); return true; }
     return false;
   }

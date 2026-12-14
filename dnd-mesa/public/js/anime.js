@@ -24,7 +24,7 @@ export function renderSprite(c) {
   const skinC = hexRGB(L.skin), skin = skinRamp(L.skin), old = ageRel > .55;
   const hairBase = hexRGB(L.hairColor), hairC = old ? mix(hairBase, [205, 205, 212], clamp((ageRel - .55) * 2.2, 0, .9)) : hairBase;
   const G = { B, L, c, cx, top, H, hh, rx, hcy, chin, shY, fw, skin, hairC, hairTip: hexRGB(L.hairTip || L.hairColor), hairStreak: hexRGB(L.hairStreak || L.hairColor), browC: L.browColor ? hexRGB(L.browColor) : mix(hairC, [30, 20, 30], .25), ties: [], dragon,
-    eyeY: top + hh * .585, eyeDX: rx * .47, noseY: Math.round(top + hh * .76), mouthY: Math.round(top + hh * .865), tusks: orc && L.mouth !== 'open' };
+    eyeY: top + hh * .585, eyeDX: rx * (.47 + (L.eyeGap - 2) * .045), noseY: Math.round(top + hh * .76), mouthY: Math.round(top + hh * .865), tusks: orc && L.mouth !== 'open' };
   const armor = c.armor || 'none', heavy = ['chainmail', 'splint', 'plate'].includes(armor), plate = armor === 'plate', splint = armor === 'splint', breast = armor === 'breastplate', chain = ['chainshirt', 'chainmail'].includes(armor), leather = ['leather', 'studded'].includes(armor), hide = armor === 'hide', padded = armor === 'padded';
   const worn = armor !== 'none';
   const ear = dragon ? 'none' : (L.ears !== 'auto' ? L.ears : (['elf', 'halfelf', 'tiefling', 'gnome'].includes(c.raceId) ? (c.raceId === 'elf' ? 'long' : 'pointed') : orc ? 'pointed' : 'round'));

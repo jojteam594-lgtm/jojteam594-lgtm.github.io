@@ -98,7 +98,7 @@ Responde SOLO con JSON válido (sin texto extra) con esta forma exacta:
 {"name":"","tone":"","summary":"(2-3 frases)","hook":"(gancho de aventura inicial)","factions":[{"name":"","desc":""}],
 "locations":[{"id":"corto_sin_espacios","name":"","type":"ciudad|aldea|bosque|mazmorra|cueva|ruinas|camino|pantano|montaña|castillo","desc":"(1-2 frases)","danger":0-3,"monsters":["ids del SRD entre: ${Object.keys(MONSTERS).join(',')}"],"x":0-100,"y":0-100}],
 "npcs":[{"name":"","role":"","personality":"","voice":"cómo habla","knows":"","secret":"","loc":"id de lugar"}]}
-Incluye 6 lugares (empezando por una aldea o ciudad segura; cada lugar puede llevar \"role\": funciones del sitio como gremio, herrería, biblioteca) y 4 NPC.\nAdemás añade una BIBLIA DEL MUNDO dentro del mismo JSON, con esta forma: {BIBLE}.\nCapas de verdad: lo que creen los mortales vs lo que es cierto vs quién lo sabe. Los sitios especiales deben tener reglas con límites (qué PUEDE y qué NO PUEDE hacer) equivalentes a conjuros u objetos del SRD de D&D 5e. REGLAS ESTRICTAS: no modifiques las reglas base de D&D 5e; no inventes poderes, bendiciones ni estadísticas con mecánicas nuevas; usa solo criaturas SRD; nombres originales.`.replace("{BIBLE}", BIBLE_JSON_SHAPE);
+Incluye 6 lugares. El PRIMER lugar es donde empieza la aventura y debe ser AL AIRE LIBRE (type bosque o camino, nunca mazmorra, cueva ni ruinas), en plena naturaleza con colinas, arroyos y caminos, y el SEGUNDO debe ser una aldea cercana (coordenadas próximas al primero); incluye además al menos un lugar de tipo bosque/camino y las mazmorras o ruinas más lejos. Los habitantes comunes (aldeanos, viajeros) los genera el juego, así que en npcs pon solo 4 personajes importantes. (Cada lugar puede llevar \"role\": funciones del sitio como gremio, herrería, biblioteca) y 4 NPC.\nAdemás añade una BIBLIA DEL MUNDO dentro del mismo JSON, con esta forma: {BIBLE}.\nCapas de verdad: lo que creen los mortales vs lo que es cierto vs quién lo sabe. Los sitios especiales deben tener reglas con límites (qué PUEDE y qué NO PUEDE hacer) equivalentes a conjuros u objetos del SRD de D&D 5e. REGLAS ESTRICTAS: no modifiques las reglas base de D&D 5e; no inventes poderes, bendiciones ni estadísticas con mecánicas nuevas; usa solo criaturas SRD; nombres originales.`.replace("{BIBLE}", BIBLE_JSON_SHAPE);
 }
 
 /* ============ MODO SIN IA: generadores procedurales ============ */
@@ -125,17 +125,19 @@ export function offlineWorld(idea) {
   if (idea && idea.trim()) w.name = idea.trim().split(/\s+/).slice(0, 3).map(s => s[0].toUpperCase() + s.slice(1)).join(' ');
   w.summary = `Una tierra de ${pick(['colinas ventosas', 'bosques antiguos', 'islas brumosas', 'reinos en guerra', 'desiertos y oasis'])} donde ${pick(['los dioses callan', 'la magia se desvanece', 'viejos pactos se rompen', 'las bestias se vuelven audaces'])}. Tono ${w.tone}.`;
   w.factions = [{ name: `Gremio de ${nm()}`, desc: 'Mercaderes y aventureros que pagan por problemas resueltos.' }, { name: `Orden de ${nm()}`, desc: 'Guardianes de un secreto antiguo.' }];
-  const types = ['aldea', 'camino', 'bosque', pick(['mazmorra', 'cueva']), pick(['ruinas', 'pantano']), pick(['castillo', 'ciudad'])];
+  const start = pick(['camino', 'bosque']), types = [start, 'aldea', start === 'camino' ? 'bosque' : 'camino', pick(['mazmorra', 'cueva']), pick(['ruinas', 'pantano']), pick(['castillo', 'ciudad'])];
   const used = [];
   types.forEach((t, i) => {
-    const T = LOC_TYPES[t]; const id = 'l' + (i + 1);
-    w.locations.push({ id, name: `${pick(T.names)} ${nm()}`, type: t, desc: pick(T.desc), danger: T.danger, monsters: T.monsters, x: 12 + ((i * 37) % 76) + rnd(8), y: 14 + ((i * 53) % 66) + rnd(8) });
+    const T = LOC_TYPES[t]; const id = 'l' + (i + 1); const x0 = 12 + rnd(10), y0 = 14 + rnd(10);
+    const pos = i === 0 ? [x0, y0] : i === 1 ? [x0 + 12 + rnd(6), y0 + 6 + rnd(6)] : [12 + ((i * 37) % 76) + rnd(8), 14 + ((i * 53) % 66) + rnd(8)];
+    if (i === 1) { w.locations[0].x = x0; w.locations[0].y = y0; }
+    w.locations.push({ id, name: `${pick(T.names)} ${nm()}`, type: t, desc: pick(T.desc), danger: i === 0 ? 0 : T.danger, monsters: T.monsters, x: pos[0], y: pos[1] });
     used.push(id);
   });
   w.bible = offlineBible(); const feats = ['gremio de aventureros, herrería, posada, mercado', 'sendero con carteles y mojones', 'claros y lagos escasos', 'mazmorra artificial con varios pisos', 'ruinas con inscripciones', 'biblioteca real y mercado amplio']; w.locations.forEach((l, i) => l.role = feats[i] || '');
   for (let i = 0; i < 4; i++) {
     const [role, personality, voice] = ROLES_NPC[(rnd(ROLES_NPC.length) - 1 + i) % ROLES_NPC.length];
-    w.npcs.push({ id: 'n' + (i + 1), name: nm(), role, personality, voice, knows: `rumores sobre ${pick(w.locations).name}`, secret: pick(SECRETS), loc: i === 0 ? 'l1' : pick(used) });
+    w.npcs.push({ id: 'n' + (i + 1), name: nm(), role, personality, voice, knows: `rumores sobre ${pick(w.locations).name}`, secret: pick(SECRETS), loc: i === 0 ? 'l2' : pick(used.slice(1)) });
   }
   return w;
 }
@@ -145,6 +147,8 @@ export function normalizeWorld(j) {
     monsters: (l.monsters || []).filter(m => MONSTERS[m]), x: Math.max(5, Math.min(95, +l.x || rnd(90))), y: Math.max(5, Math.min(95, +l.y || rnd(90))), role: l.role || '' }));
   (j.npcs || []).forEach((n, i) => w.npcs.push({ id: 'n' + (i + 1), name: n.name || 'Forastero', role: n.role || 'viajero', personality: n.personality || 'reservado', voice: n.voice || 'habla normal', knows: n.knows || 'poco', secret: n.secret || 'ninguno', loc: n.loc && w.locations.some(l => l.id === n.loc) ? n.loc : w.locations[0]?.id }));
   if (!w.locations.length) throw new Error('Mundo sin lugares');
+  const OUT = ['bosque', 'camino', 'aldea', 'ciudad', 'pantano', 'montaña'], wild = ['bosque', 'camino'];
+  if (!wild.includes(w.locations[0].type)) { const i = w.locations.findIndex(l => wild.includes(l.type)); if (i > 0) w.locations.unshift(...w.locations.splice(i, 1)); else { const v = w.locations.find(l => OUT.includes(l.type)); w.locations.unshift({ id: 'l_inicio', name: 'Camino de ' + (v ? v.name : 'los viajeros'), type: 'camino', desc: 'Un sendero polvoriento entre colinas y bosquecillos.', danger: 0, monsters: [], x: Math.max(5, (v?.x || 20) - 12), y: Math.max(5, (v?.y || 20) - 7), role: '' }); } }
   w.bible = normalizeBible(j.bible);
   return w;
 }

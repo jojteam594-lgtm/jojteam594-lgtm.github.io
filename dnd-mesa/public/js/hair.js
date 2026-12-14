@@ -96,7 +96,17 @@ const STY = {
   twin: { vol: 1.7, drop: .58, bang: 'blunt', locks: [1.1, 3, 0] }, braid: { vol: 1.8, drop: .7, bang: 'center', locks: [1.0, 3, 0], back: [1.8, 2] }, twinbraid: { vol: 1.8, drop: .7, bang: 'blunt', locks: [1.0, 3, 0], back: [1.3, 0] },
   bun: { vol: 1.5, drop: .55, bang: 'wispy', locks: [.95, 2.5, 0] }, twinbuns: { vol: 1.5, drop: .55, bang: 'blunt', locks: [.95, 2.5, 0] },
   spiky: { vol: 1.5, drop: .5, bang: 'wispy', spiky: 1 }, undercut: { vol: .8, drop: .3, bang: 'swept', top: 1 }, curly: { vol: 2.8, drop: .75, bang: 'messy', curls: 1, locks: [1.35, 5, 2.5, { wave: 1 }] },
-  afro: { vol: 1.2, drop: .5, bang: 'none', afro: 1 }, mohawk: { vol: .3, drop: .3, bang: 'none', mohawk: 1 }, wild: { vol: 3, drop: .8, bang: 'messy', wild: 1, locks: [1.9, 5, 3.5, { rag: 1 }] }, bald: { bald: 1 } };
+  afro: { vol: 1.2, drop: .5, bang: 'none', afro: 1 }, mohawk: { vol: .3, drop: .3, bang: 'none', mohawk: 1 }, wild: { vol: 3, drop: .8, bang: 'messy', wild: 1, locks: [1.9, 5, 3.5, { rag: 1 }] },
+  shag: { vol: 2.4, drop: .72, bang: 'wispy', locks: [1.2, 4.6, 2.2, { rag: 1 }] }, bobwavy: { vol: 2.4, drop: .78, bang: 'center', locks: [1.0, 5, .6, { wave: 1.4 }], back: [1.05, 0, { wave: 1.2 }] }, sidebob: { vol: 2, drop: .78, bang: 'side', locks: [1.1, 4.6, .2], back: [1.05, 0] },
+  longpixie: { vol: 1.8, drop: .74, bang: 'long', locks: [.9, 3.2, 0] }, messybob: { vol: 2.4, drop: .78, bang: 'messy', locks: [1.0, 4.8, 1.2, { rag: 1 }], back: [1.05, 1, { rag: 1 }] }, longmessy: { vol: 2.6, drop: .8, bang: 'messy', locks: [2.8, 5, 1.6, { rag: 1 }], back: [3.3, 7, { rag: 1 }] },
+  midwavy: { vol: 2.3, drop: .8, bang: 'center', locks: [1.7, 5.5, 1.8, { wave: 1.5 }], back: [1.9, 4, { wave: 1.8 }] }, curlylong: { vol: 2.8, drop: .8, bang: 'messy', curls: 1, locks: [2.4, 5.5, 2, { wave: 1.8 }], back: [2.6, 6, { wave: 2 }] },
+  curlyshort: { vol: 2.6, drop: .75, bang: 'messy', curls: 1 }, sidelong: { vol: 2, drop: .8, bang: 'side', locks: [3, 5, 1.2], back: [3.5, 7] }, princess: { vol: 2, drop: .8, bang: 'blunt', locks: [2.9, 5, 1], back: [3.4, 7] },
+  cropbangs: { vol: 1.4, drop: .56, bang: 'blunt' }, sidecrop: { vol: 1.3, drop: .5, bang: 'side' }, messycrop: { vol: 2, drop: .62, bang: 'messy', tufts: 1 }, slick: { vol: 1, drop: .5, bang: 'swept' }, quiff: { vol: .9, drop: .55, bang: 'swept', top: 1 },
+  shortspiky: { vol: 1.2, drop: .5, bang: 'wispy', spiky: 1 }, longspiky: { vol: 1.5, drop: .6, bang: 'wispy', spiky: 1, locks: [1.4, 4, 1.5, { rag: 1 }] },
+  ponylong: { alias: 'pony', vol: 1.6, drop: .56, bang: 'center', locks: [1.6, 3.5, 1] }, ponyshort: { alias: 'pony', vol: 1.5, drop: .5, bang: 'swept', locks: [.8, 2.2, 0] }, sidebraid: { alias: 'braid', vol: 1.8, drop: .7, bang: 'side', locks: [1.2, 4, 1], back: [1.9, 3] },
+  halfbun: { alias: 'bun', vol: 2, drop: .8, bang: 'center', locks: [2.6, 5, 1], back: [3, 6] }, twinshort: { alias: 'twin', vol: 1.6, drop: .56, bang: 'blunt', locks: [.95, 2.6, 0] }, twinbunlong: { alias: 'twinbuns', vol: 1.8, drop: .75, bang: 'blunt', locks: [2.6, 5, 1], back: [3, 6] },
+  bunlong: { alias: 'bun', vol: 1.5, drop: .55, bang: 'wispy', locks: [1.8, 3.5, 1] }, topknot: { alias: 'bun', vol: .8, drop: .35, bang: 'swept' }, mullet: { vol: 1.8, drop: .66, bang: 'wispy', locks: [1.4, 3.5, 1.2, { rag: 1 }], back: [1.5, 2, { rag: 1 }] },
+  dreads: { vol: 2.4, drop: .78, bang: 'messy', locks: [2.2, 4.5, 2, { rag: 1 }], back: [2.6, 5, { rag: 1 }] }, bowl: { vol: 2.2, drop: .7, bang: 'blunt' }, balding: { vol: 1, drop: .5, bang: 'none', locks: [.9, 2.4, 0] }, bald: { bald: 1 } };
 export const HAIR_STYLES = Object.keys(STY);
 
 export function buildHair(G) {
@@ -123,7 +133,7 @@ export function buildHair(G) {
   if (st.locks) { const l = st.locks; add(sideLocks(G, l[0], l[1], l[2], l[3] || {}), 'B', { mode: 'vert', lockW: 3.1, wa: l[3] && l[3].wave ? 1.8 : .9, edge: 2 }); }
   if (st.back) { const b = st.back; add(backMask(G, b[0], b[1], b[2] || {}), 'back', { mode: 'vert', dark: 1, lockW: 3.3, wa: b[2] && b[2].wave ? 2 : 1 }); }
   const ty = top + hh * .2, tail = (M, pts, rf, o) => { curveM(M, pts, rf); };
-  switch (L.hair) {
+  switch (st.alias || L.hair) {
     case 'pony': { const M = new Mask(); curveM(M, [[cx + rx * .35, top + hh * .08], [cx + rx * 1.1, top - hh * .1], [cx + rx * 1.55, top + hh * .5], [cx + rx * 1.5, top + hh * 1.6], [cx + rx * 1.2, top + hh * 2.5]], t => 3.6 + Math.sin(t * 3.1) * 2.2 - t * 3.2); add(M, 'back', { mode: 'vert', dark: 1, lockW: 2.8 }); G.ties.push([cx + rx * .5, top + hh * .04, 2.2]); break; }
     case 'sidepony': { const M = new Mask(); curveM(M, [[cx + rx * .95, top + hh * .26], [cx + rx * 1.55, top + hh * .55], [cx + rx * 1.7, top + hh * 1.3], [cx + rx * 1.35, top + hh * 2.2]], t => 3.4 + Math.sin(t * 3.1) * 2.3 - t * 3); add(M, 'back', { mode: 'vert', dark: 1, lockW: 2.8 }); G.ties.push([cx + rx * 1.0, top + hh * .3, 2.1]); break; }
     case 'lowpony': { const M = new Mask(); curveM(M, [[cx - rx * .5, chin - hh * .16], [cx - rx * .85, chin + hh * .4], [cx - rx * .9, chin + hh * 1.2], [cx - rx * .75, top + hh * 3.0]], t => 3.2 + Math.sin(t * 3.1) * 1.6 - t * 2.6); add(M, 'B', { mode: 'vert', lockW: 2.6, edge: 2 }); G.ties.push([cx - rx * .52, chin - hh * .12, 2]); break; }

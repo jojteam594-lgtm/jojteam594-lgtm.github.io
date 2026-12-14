@@ -1,7 +1,8 @@
 import { ABILITIES, SKILLS, RACES, CLASSES, SPELLS, MONSTERS, WEAPONS, ARMOR, SRD_CREDIT } from './data.js';
 import { mod, fmt, rnd, pick, rollDice, buildCharacter, bodyStats, skillBonus, saveBonus, obstacleCheck, pointCost, pointsSpent, randomBody, weaponAttack, spellStats, dist, clamp } from './rules.js';
 import { PROVIDERS, ROLES, loadConfig, saveConfig, roleOn, callLLM } from './ai.js';
-import { Game, MAP_W, MAP_H } from './game.js';
+import { Game } from './game.js';
+import { drawExtra, drawLabels, drawAtmosphere } from './maprender.js';
 import { Net, LocalNet } from './net.js';
 import { OPT, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, LIP_COLORS, BOOT_COLORS, PRESETS, defaultLook, randomLook, describeLook, impression, socialBonus, ensureLook, npcChar } from './looks.js';
 import { publicBible } from './bible.js';
@@ -52,10 +53,11 @@ async function start(mode, opts = {}) {
       if (opts.resume) { const s = store.get('dndmesa.save'); if (s) { s.hostPid = A.pid; for (const k in s.players) { if (k !== A.pid) s.players[k].online = false; } A.game.state = s; const old = Object.keys(s.players)[0]; if (old && old !== A.pid) { s.players[A.pid] = { ...s.players[old], pid: A.pid }; delete s.players[old]; s.scene.tokens.forEach(t => { if (t.pid === old) t.pid = A.pid; }); } } }
       A.game.handle(A.pid, { a: 'join', name: char.name, char, host: true, replace: !opts.resume });
     } else A.net.send('host', { a: 'join', name: char.name, char });
+    if (A.net.isHost && !A.wanderT) A.wanderT = setInterval(() => { if (A.game && A.view === 'table' && !document.hidden) A.game.wander(); }, 4500);
     A.view = 'table'; A.lastHtml = {}; A.logN = 0; A.state = A.game ? A.game.state : null; render();
   } catch (e) { A.err = e.message; render(); }
 }
-function leave() { A.net?.close(); A.net = null; A.game = null; A.state = null; A.view = 'home'; A.lastHtml = {}; render(); }
+function leave() { clearInterval(A.wanderT); A.wanderT = null; A.net?.close(); A.net = null; A.game = null; A.state = null; A.view = 'home'; A.lastHtml = {}; render(); }
 
 /* ================= render raíz ================= */
 function render() {
@@ -107,9 +109,9 @@ function chips(name, items, sel, limit) { return `<div class="chips">${items.map
 const optRow = (label, key, arr) => `<label>${label}</label><div class="chips" data-row="${key}">${arr.map(([v, l]) => `<span class="chip ${String(A.cr.look[key]) === String(v) ? 'on' : ''}" data-opt="${key}" data-v="${v}">${l}</span>`).join('')}</div>`;
 const swRow = (label, key, colors) => `<label>${label}</label><div class="sw" data-row="${key}">${colors.map(c => `<span class="swc ${A.cr.look[key] === c ? 'on' : ''}" data-sw="${key}" data-c="${c || ''}" style="background:${c || 'repeating-linear-gradient(45deg,#555,#555 3px,#333 3px,#333 6px)'}" title="${c || 'natural'}"></span>`).join('')}<input type="color" data-swc="${key}" value="${A.cr.look[key] || '#888888'}"></div>`;
 const CATS = [['body', '🧍 Cuerpo'], ['face', '🙂 Rostro'], ['eyes', '👁 Ojos'], ['hair', '💇 Cabello'], ['traits', '✨ Rasgos'], ['clothes', '👗 Ropa'], ['acc', '🎩 Accesorios']];
-const CAT_KEYS = { body: ['muscle', 'bust', 'hips', 'waist', 'shoulders', 'skin'], face: ['face', 'expr', 'nose', 'mouth', 'lips', 'blush', 'freckles', 'mole'], eyes: ['eyes', 'eyeColor', 'pupil', 'lash', 'brows', 'crease'], hair: ['hair', 'bangs', 'hairColor', 'hairMode', 'ahoge', 'hairAcc', 'accColor'], traits: ['marks', 'scar', 'faceAcc', 'tattoo'], clothes: ['outfit', 'pattern', 'cloth1', 'cloth2', 'cloth3', 'legwear', 'boots', 'gloves'], acc: ['hat', 'belt', 'neck', 'bracers'] };
+const CAT_KEYS = { body: ['muscle', 'bust', 'hips', 'waist', 'shoulders', 'skin'], face: ['face', 'expr', 'nose', 'mouth', 'lips', 'blush', 'freckles', 'mole'], eyes: ['eyes', 'eyeSize', 'eyeTilt', 'eyeGap', 'eyeColor', 'pupil', 'lash', 'brows', 'crease'], hair: ['hair', 'bangs', 'hairColor', 'hairMode', 'ahoge', 'hairAcc', 'accColor'], traits: ['marks', 'scar', 'faceAcc', 'tattoo'], clothes: ['outfit', 'pattern', 'cloth1', 'cloth2', 'cloth3', 'legwear', 'boots', 'gloves'], acc: ['hat', 'belt', 'neck', 'bracers'] };
 const COLOR_SETS = { skin: SKIN_TONES, eyeColor: EYE_COLORS, hairColor: HAIR_COLORS, accColor: CLOTH_COLORS, cloth1: CLOTH_COLORS, cloth2: CLOTH_COLORS, cloth3: CLOTH_COLORS, lips: LIP_COLORS };
-const NUM_KEYS = ['muscle', 'bust', 'attire', 'groom', 'hips', 'waist', 'shoulders', 'blush'];
+const NUM_KEYS = ['muscle', 'bust', 'attire', 'groom', 'hips', 'waist', 'shoulders', 'blush', 'eyeSize', 'eyeTilt', 'eyeGap'];
 const withAuto = arr => ['', ...arr];
 function randomizeCat(cr, cat) { const L = cr.look; for (const k of CAT_KEYS[cat]) { if (COLOR_SETS[k]) L[k] = pick(k === 'skin' ? SKIN_TONES.slice(0, 9) : COLOR_SETS[k]); else if (OPT[k]) { if (k === 'bust' && L.sex !== 'f') continue; L[k] = pick(OPT[k])[0]; } } if (cat === 'hair' && L.sex === 'f') L.beard = 'none'; }
 function catPanel(cat, R) {
@@ -119,7 +121,7 @@ function catPanel(cat, R) {
     <label>Peso: <b id="wv">${cr.body.w}</b> kg</label><input type="range" id="bw" min="${Math.round(R.w[0] * .7)}" max="${Math.round(R.w[1] * 1.5)}" value="${cr.body.w}">
     <label>Edad: <b id="av">${cr.body.age}</b> años</label><input type="range" id="ba" min="${R.age[0]}" max="${Math.min(R.age[1], R.age[0] + 150)}" value="${cr.body.age}">${c('Color de piel', 'skin', SKIN_TONES)}`;
   if (cat === 'face') return `${o('Forma de cara', 'face')}${o('Expresión', 'expr')}${o('Nariz', 'nose')}${o('Boca', 'mouth')}${c('Labios (maquillaje)', 'lips', LIP_COLORS)}${o('Rubor', 'blush')}${o('Pecas', 'freckles')}${o('Lunar', 'mole')}${o('Orejas', 'ears')}${o('Pendientes', 'earring')}`;
-  if (cat === 'eyes') return `${o('Forma de ojos', 'eyes')}${c('Color de ojos', 'eyeColor', EYE_COLORS)}${c('Heterocromía (ojo izquierdo)', 'eyeColor2', withAuto(EYE_COLORS))}${o('Pupila', 'pupil')}${o('Pestañas', 'lash')}${o('Pliegue del párpado', 'crease')}${c('Sombra de ojos', 'eyeshadow', withAuto(CLOTH_COLORS))}${o('Cejas', 'brows')}${c('Color de cejas', 'browColor', withAuto(HAIR_COLORS))}`;
+  if (cat === 'eyes') return `${o('Forma de ojos', 'eyes')}${o('Tamaño de ojos', 'eyeSize')}${o('Inclinación', 'eyeTilt')}${o('Separación', 'eyeGap')}${c('Color de ojos', 'eyeColor', EYE_COLORS)}${c('Heterocromía (ojo izquierdo)', 'eyeColor2', withAuto(EYE_COLORS))}${o('Pupila', 'pupil')}${o('Pestañas', 'lash')}${o('Pliegue del párpado', 'crease')}${c('Sombra de ojos', 'eyeshadow', withAuto(CLOTH_COLORS))}${o('Cejas', 'brows')}${c('Color de cejas', 'browColor', withAuto(HAIR_COLORS))}`;
   if (cat === 'hair') return `${o('Peinado', 'hair')}${o('Flequillo', 'bangs')}${c('Color de cabello', 'hairColor', HAIR_COLORS)}${o('Tinte', 'hairMode')}${Lk.hairMode !== 'solid' ? c(Lk.hairMode === 'streaks' ? 'Color de las mechas' : 'Color de las puntas', Lk.hairMode === 'streaks' ? 'hairStreak' : 'hairTip', HAIR_COLORS) : ''}${o('Mechón rebelde (ahoge)', 'ahoge')}${o('Barba / bigote', 'beard')}${Lk.beard !== 'none' ? c('Color de la barba', 'beardColor', withAuto(HAIR_COLORS)) : ''}${o('Adorno del cabello', 'hairAcc')}${Lk.hairAcc !== 'none' ? c('Color del adorno', 'accColor', CLOTH_COLORS) : ''}`;
   if (cat === 'traits') return `${o('Marcas / pintura facial', 'marks')}${Lk.marks !== 'none' ? c('Color de la marca', 'markColor', ['#b82838', '#2a5a8a', '#f0f0f0', '#2a2a2a', '#e8d070', '#3a8a5a']) : ''}${o('Cicatriz', 'scar')}${o('Tatuajes', 'tattoo')}${o('Accesorio facial', 'faceAcc')}${o('Orejas de bestia', 'beastEars')}${o('Cuernos', 'horns')}${c('Color de cuernos', 'hornColor', withAuto(['#4a3036', '#d8d0b8', '#2a2a2a', '#c8932f']))}${o('Cola', 'tail')}`;
   if (cat === 'clothes') return `${o('Atuendo (bajo la armadura)', 'outfit')}${o('Estampado', 'pattern')}${c('Color principal', 'cloth1', CLOTH_COLORS)}${c('Color secundario / pantalón', 'cloth2', CLOTH_COLORS)}${c('Color de acento (ribetes, faja)', 'cloth3', CLOTH_COLORS)}${o('Mangas', 'sleeves')}${o('Piernas', 'legwear')}${o('Calzado', 'boots')}${c('Color del calzado', 'bootColor', BOOT_COLORS)}${o('Guantes', 'gloves')}${c('Color de guantes', 'gloveColor', withAuto(CLOTH_COLORS))}`;
@@ -327,8 +329,8 @@ const hh = (x, y, s = 0) => { let h = (x * 374761393 + y * 668265263 + s * 21474
 const OUTDOOR = ['aldea', 'ciudad', 'bosque', 'camino', 'pantano', 'montaña'];
 function drawMap() {
   const S = A.state, cv = $('#map'), m = S.scene.map; if (!cv) return; const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.max(cv.parentElement.clientWidth, 560); cv.style.minWidth = '560px'; const W = Math.round(w * dpr), H = Math.round(W * MAP_H / MAP_W); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  const g = cv.getContext('2d'), cs = W / MAP_W; g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false;
+  const w = Math.max(cv.parentElement.clientWidth, 560); cv.style.minWidth = '560px'; const W = Math.round(w * dpr), H = Math.round(W * (m ? m.h / m.w : .6)); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'), cs = W / (m ? m.w : 20); g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false;
   if (!m) { g.fillStyle = '#1b1410'; g.fillRect(0, 0, W, H); g.fillStyle = '#b9a687'; g.font = `${cs * .6}px Georgia`; g.textAlign = 'center'; g.fillText('Crea un mundo para comenzar', W / 2, H / 2); return; }
   const loc = S.world?.locations.find(l => l.id === S.scene.locId), out = OUTDOOR.includes(loc?.type), swamp = loc?.type === 'pantano', town = ['aldea', 'ciudad'].includes(loc?.type), dung = !out;
   const floorA = out ? (swamp ? [52, 66, 40] : town ? [92, 84, 62] : [58, 92, 50]) : [74, 66, 58], seed = (loc?.id || 'x').length * 31;
@@ -343,9 +345,13 @@ function drawMap() {
     for (let i = 0; i < 5; i++) { const px_ = hh(x, y, i + 3), py_ = hh(x, y, i + 9); rect(X + Math.floor(px_ * 8) * p, Y + Math.floor(py_ * 8) * p, p, p, tint(floorA, (hh(x, y, i + 20) - .5) * 44)); }
     if (dung && n > .9) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.moveTo(X + cs * .2, Y + cs * .3); g.lineTo(X + cs * .5, Y + cs * .5); g.lineTo(X + cs * .8, Y + cs * .45); g.stroke(); }
     if (out && !swamp && !town && n > .8) { rect(X + cs * .3, Y + cs * .3, p, p * 2, [90, 130, 70]); rect(X + cs * .6, Y + cs * .6, p, p * 2, [100, 140, 80]); }
+    if (out && drawExtra(g, ch, X, Y, cs, x, y, m, { t: 0 })) continue;
     if (ch === '#') {
       const base = town ? [112, 84, 62] : [104, 94, 84]; rect(X, Y, cs, cs, base); rect(X, Y, cs, cs * .14, tint(base, 28)); rect(X, Y + cs * .86, cs, cs * .14, tint(base, -34));
       g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; for (let r = 0; r < 3; r++) { const yy = Y + cs * (.14 + r * .24); g.beginPath(); g.moveTo(X, yy); g.lineTo(X + cs, yy); g.stroke(); const off = (r % 2) * cs * .25; for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(X + off + k * cs * .5, yy); g.lineTo(X + off + k * cs * .5, yy + cs * .24); g.stroke(); } }
+    } else if (ch === 'T' && n > .55) {
+      g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(X + cs * .5, Y + cs * .88, cs * .3, cs * .09, 0, 0, 7); g.fill(); rect(X + cs * .45, Y + cs * .7, cs * .1, cs * .2, [86, 60, 38]);
+      [[.1, .74, 18], [.2, .54, 28], [.3, .36, 38]].forEach(([wd, y0, k]) => { g.fillStyle = `rgb(${24 + k * .4},${70 + k},${44 + k * .5})`; g.beginPath(); g.moveTo(X + cs * (.5 - .36 + wd * 0), Y + cs * (y0 + .16)); g.lineTo(X + cs * .5, Y + cs * (y0 - .3)); g.lineTo(X + cs * (.5 + .36), Y + cs * (y0 + .16)); g.closePath(); g.fill(); });
     } else if (ch === 'T') {
       g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(X + cs * .5, Y + cs * .85, cs * .36, cs * .12, 0, 0, 7); g.fill(); rect(X + cs * .43, Y + cs * .55, cs * .14, cs * .32, [92, 64, 40]);
       [[.5, .42, .36, [38, 84, 40]], [.38, .36, .26, [52, 110, 50]], [.58, .34, .22, [64, 128, 58]]].forEach(([a, b, r, col]) => { g.fillStyle = `rgb(${col})`; g.beginPath(); g.arc(X + cs * a, Y + cs * b, cs * r, 0, 7); g.fill(); }); g.fillStyle = 'rgba(190,240,150,.35)'; g.beginPath(); g.arc(X + cs * .4, Y + cs * .3, cs * .1, 0, 7); g.fill();
@@ -360,27 +366,31 @@ function drawMap() {
       g.fillStyle = '#fff'; g.font = `bold ${cs * .27}px Georgia`; g.strokeStyle = '#000'; g.lineWidth = 3; const lab = ch === 'd' ? v + 'kg' : v + 'cm'; g.strokeText(lab, X + cs / 2, Y + cs * .5); g.fillText(lab, X + cs / 2, Y + cs * .5);
     }
   }
+  if (out) drawLabels(g, m, cs);
   // viñeta
   const vg = g.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
   const turn = S.combat.active ? S.combat.turn?.tokenId : null; g.font = `${cs * .34}px Georgia`;
   const toks = S.scene.tokens.filter(t => !(t.dead && t.kind === 'monster')).sort((a, b) => a.y - b.y);
   for (const t of toks) {
-    const pl = t.pid && S.players[t.pid], down = pl && t.hp <= 0, sc = pl ? pcScale(pl.char) : monScale(t.mid), w = cs * 1.32 * sc, cx = t.x * cs + cs / 2, base = t.y * cs + cs * .93, fr = Math.max(.34, Math.min(.62, .3 * sc + .1));
+    const npc = t.kind === 'npc' ? S.scene.npcsHere?.find(o => o.id === t.nid) : null, pl = t.pid && S.players[t.pid], down = pl && t.hp <= 0, sc = pl ? pcScale(pl.char) : npc ? (npc.app?.scale || 1) * .92 : monScale(t.mid), w = cs * 1.32 * sc, cx = t.x * cs + cs / 2, base = t.y * cs + cs * .93, fr = Math.max(.34, Math.min(.62, .3 * sc + .1));
     g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr, cs * .12 + sc * 1.5, 0, 0, 7); g.fill();
     if (t.id === turn) { g.strokeStyle = '#e0a93b'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr + 4, cs * .17 + sc * 2, 0, 0, 7); g.stroke(); }
     if (t.id === A.sel) { g.strokeStyle = '#ff5544'; g.setLineDash([4, 3]); g.lineWidth = 2; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr + 7, cs * .2 + sc * 2, 0, 0, 7); g.stroke(); g.setLineDash([]); }
     if (pl) { g.strokeStyle = t.pid === A.pid ? '#fff' : (pl.char.look.color || '#888'); g.lineWidth = 2; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr, cs * .12 + sc * 1.5, 0, 0, 7); g.stroke(); }
     g.globalAlpha = down ? .5 : 1;
-    try { drawToken(g, tokenCanvas(pl ? 'pc' : 'm', pl ? pl.char : t.mid), cx, base, w); } catch { g.fillStyle = t.color || '#888'; g.beginPath(); g.arc(cx, base - cs * .4, cs * .35, 0, 7); g.fill(); }
+    try { drawToken(g, npc ? tokenCanvas('pc', npcChar(npc)) : tokenCanvas(pl ? 'pc' : 'm', pl ? pl.char : t.mid), cx, base, w); } catch { g.fillStyle = t.color || '#888'; g.beginPath(); g.arc(cx, base - cs * .4, cs * .35, 0, 7); g.fill(); }
     if (down) { g.font = `${cs * .45}px sans-serif`; g.fillText('💤', cx, base - cs * .6); } g.globalAlpha = 1;
-    const bw = cs * .84 * Math.max(1, sc * .75), by = base + 2; g.fillStyle = '#000'; g.fillRect(cx - bw / 2, by, bw, 5); g.fillStyle = t.hp / t.maxHp > .5 ? '#5fa05a' : t.hp / t.maxHp > .25 ? '#e0a93b' : '#c0392b'; g.fillRect(cx - bw / 2 + 1, by + 1, (bw - 2) * Math.max(0, t.hp) / t.maxHp, 3); g.font = `${cs * .34}px Georgia`;
+    const bw = cs * .84 * Math.max(1, sc * .75), by = base + 2; if (t.kind !== 'npc') { g.fillStyle = '#000'; g.fillRect(cx - bw / 2, by, bw, 5); g.fillStyle = t.hp / t.maxHp > .5 ? '#5fa05a' : t.hp / t.maxHp > .25 ? '#e0a93b' : '#c0392b'; g.fillRect(cx - bw / 2 + 1, by + 1, (bw - 2) * Math.max(0, t.hp) / t.maxHp, 3); } g.font = `${cs * .34}px Georgia`;
+    if (t.kind === 'npc') { g.font = `bold ${cs * .3}px Georgia`; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t.name.split(' ')[0], cx, base + cs * .12); g.fillStyle = '#ffe9a8'; g.fillText(t.name.split(' ')[0], cx, base + cs * .12); g.font = `${cs * .34}px Georgia`; }
     if (t.raging) { g.fillStyle = '#f55'; g.fillText('🔥', cx + cs * .4, base - w * 1.05); }
   }
+  drawAtmosphere(g, W, H, S.scene.atm, out, cs);
 }
-function tileFromEvent(e) { const cv = $('#map'), r = cv.getBoundingClientRect(); return { x: Math.floor((e.clientX - r.left) / r.width * MAP_W), y: Math.floor((e.clientY - r.top) / r.height * MAP_H) }; }
+function tileFromEvent(e) { const cv = $('#map'), r = cv.getBoundingClientRect(), m = A.state.scene.map; return { x: Math.floor((e.clientX - r.left) / r.width * m.w), y: Math.floor((e.clientY - r.top) / r.height * m.h) }; }
 function mapClick(e) {
   const S = A.state; if (!S.scene.map) return; const { x, y } = tileFromEvent(e);
   const t = S.scene.tokens.find(o => !o.dead && o.x === x && o.y === y);
+  if (t && t.kind === 'npc') { const n = S.scene.npcsHere?.find(o => o.id === t.nid); if (n) { A.npcFocus = n.id; $('#hint').textContent = `${n.name} — ${n.role}. ${n.personality || ''}`; const tb = document.querySelector('[data-tab="npc"],[data-tab="npcs"]'); tb?.click(); return; } }
   if (t && t.pid !== A.pid) { A.sel = A.sel === t.id ? null : t.id; drawMap(); $('#hint').textContent = `${t.name}: PG ${t.hp}/${t.maxHp}, CA ${t.ac}. ${A.sel ? 'Seleccionado como objetivo.' : ''}`; return; }
   act({ a: 'move', x, y });
 }

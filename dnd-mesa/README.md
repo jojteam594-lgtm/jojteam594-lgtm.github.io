@@ -65,3 +65,10 @@ Usa únicamente contenido del SRD 5.1 de Wizards of the Coast (CC-BY-4.0). No in
 ## Pendiente / ideas
 - Referencia «Lands of the Adventure» (PDF aún no recibido): servirá de plantilla para variantes de mundo/campaña.
 - Subida de nivel, más conjuros y monstruos, niebla de guerra, música/ambiente, empaquetado Capacitor para iOS/Android.
+
+## Mundo abierto y aldeanos únicos
+
+- **La aventura empieza al aire libre** (bosque/camino), no en una mazmorra: colinas, flores, rocas, arroyos y estanques con puentes, caminos sinuosos, claros con fogata, carteles que indican la aldea más cercana.
+- **Aldeas y ciudades**: calle principal, plaza con pozo y puestos, casas con tejados de colores y rótulos (Posada, Herrería, Santuario…), campos de cultivo con vallas.
+- **Hora y clima** aleatorios (amanecer…noche; lluvia, niebla, nubes) con tinte visual y descripción narrada de la escena.
+- **Aldeanos generados por el diseñador de personajes**: 7–13 por aldea/ciudad, con oficio, personalidad, rumores y secretos. Un motor de aspecto único elige entre muchas combinaciones (56 peinados, 23 formas de ojos, 26 bocas, tamaño/inclinación/separación de ojos, colores naturales…) la que más se diferencia de todas las ya usadas, así que ninguno se parece a otro. Pasean por el mapa y se les puede tocar para hablar.
