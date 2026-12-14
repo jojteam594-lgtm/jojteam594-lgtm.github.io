@@ -2,6 +2,7 @@ import { ABILITIES, SKILLS, RACES, CLASSES, SPELLS, MONSTERS, WEAPONS, ARMOR, SR
 import { mod, fmt, rnd, pick, rollDice, buildCharacter, bodyStats, skillBonus, saveBonus, obstacleCheck, pointCost, pointsSpent, randomBody, weaponAttack, spellStats, dist, clamp } from './rules.js';
 import { PROVIDERS, ROLES, loadConfig, saveConfig, roleOn, callLLM } from './ai.js';
 import { Game } from './game.js';
+import { activityText, moodEmoji, disposition, stanceOf, profile, clockTxt, ensureBrain } from './brain.js';
 import { drawExtra, drawLabels, drawAtmosphere } from './maprender.js';
 import { Net, LocalNet } from './net.js';
 import { OPT, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, LIP_COLORS, BOOT_COLORS, PRESETS, defaultLook, randomLook, describeLook, impression, socialBonus, ensureLook, npcChar } from './looks.js';
@@ -53,7 +54,7 @@ async function start(mode, opts = {}) {
       if (opts.resume) { const s = store.get('dndmesa.save'); if (s) { s.hostPid = A.pid; for (const k in s.players) { if (k !== A.pid) s.players[k].online = false; } A.game.state = s; const old = Object.keys(s.players)[0]; if (old && old !== A.pid) { s.players[A.pid] = { ...s.players[old], pid: A.pid }; delete s.players[old]; s.scene.tokens.forEach(t => { if (t.pid === old) t.pid = A.pid; }); } } }
       A.game.handle(A.pid, { a: 'join', name: char.name, char, host: true, replace: !opts.resume });
     } else A.net.send('host', { a: 'join', name: char.name, char });
-    if (A.net.isHost && !A.wanderT) A.wanderT = setInterval(() => { if (A.game && A.view === 'table' && !document.hidden) A.game.wander(); }, 4500);
+    if (A.net.isHost && !A.wanderT) A.wanderT = setInterval(() => { if (A.game && A.view === 'table' && !document.hidden) A.game.wander(); }, 2500);
     A.view = 'table'; A.lastHtml = {}; A.logN = 0; A.state = A.game ? A.game.state : null; render();
   } catch (e) { A.err = e.message; render(); }
 }
@@ -227,7 +228,7 @@ function renderTab() {
   const S = A.state, body = $('#tabbody'), me = S.players[A.pid];
   if (A.tab === 'log') return renderLog();
   if (A.tab === 'char') return setHTML('char', body, me ? charHTML(me.char) : '', bindChar);
-  if (A.tab === 'npc') return setHTML('npc', body, npcHTML(), bindNPC);
+  if (A.tab === 'npc') { setHTML('npc', body, npcHTML(), bindNPC); return updNpcStat(); }
   if (A.tab === 'world') return setHTML('world', body, worldHTML(), bindWorld);
   if (A.tab === 'bible') return setHTML('bible', body, bibleHTML(), bindBible);
   if (A.tab === 'dice') return setHTML('dice', body, `<div class="card"><h3>Dados</h3><div class="grid3">${[4, 6, 8, 10, 12, 20, 100].map(d => `<button data-d="${d}">d${d}</button>`).join('')}</div><label>Fórmula (ej. 2d6+3)</label><div class="row"><input id="dx" class="grow" placeholder="1d20+5"><button id="dgo">Tirar</button></div><p class="muted small">Las tiradas se muestran a toda la mesa en el diario.</p></div>`, () => { document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => act({ a: 'roll', expr: '1d' + b.dataset.d })); $('#dgo').onclick = () => { const v = $('#dx').value.trim(); if (v) act({ a: 'roll', expr: v }); }; });
@@ -264,10 +265,16 @@ function charHTML(c) {
 function bindChar() { const me = A.state.players[A.pid]; const cv = $('[data-spr=me]'); if (cv && me) drawSpr(cv, me.char, 3); document.querySelectorAll('[data-skill]').forEach(e => e.onclick = () => act({ a: 'check', skill: e.dataset.skill, dc: 0 })); }
 function npcHTML() {
   const S = A.state, ns = S.scene.npcsHere || [], me = S.players[A.pid]; if (!S.world) return '<div class="card muted">Aún no hay mundo.</div>';
-  return `<div class="card"><h3>NPC presentes ${roleOn(A.cfg, 'npc') ? '<span class="tag on">IA</span>' : '<span class="tag off">automático</span>'}</h3>${ns.length ? ns.map(n => { const im = me ? impression(me.char, n) : null; return `<div class="pre" style="margin:8px 0"><div class="char"><canvas class="port" data-nspr="${n.id}" style="width:64px;height:96px"></canvas><div><b>${esc(n.name)}</b> — ${esc(n.role)}<br><span class="muted small">${esc(n.personality)}</span>${im ? `<br><span class="tag ${im.score > 0 ? 'on' : ''}">Actitud hacia ti: ${im.label}</span><div class="muted small">${im.reasons.length ? im.reasons.map(r => (r.like ? '👍 ' : '👎 ') + esc(r.text)).join('<br>') : 'Tu aspecto le es indiferente.'}</div>` : ''}</div></div>
+  return `<div class="card"><h3>NPC presentes <span id="clk" class="tag"></span> ${roleOn(A.cfg, 'npc') ? '<span class="tag on">IA</span>' : '<span class="tag off">automático</span>'}</h3>${ns.length ? ns.map(n => { const im = me ? impression(me.char, n) : null; return `<div class="pre" style="margin:8px 0"><div class="char"><canvas class="port" data-nspr="${n.id}" style="width:64px;height:96px"></canvas><div><b>${esc(n.name)}</b> — ${esc(n.role)}<br><span class="muted small">${esc(n.personality)}</span><div class="small" data-nstat="${n.id}"></div>${im ? `<br><span class="tag ${im.score > 0 ? 'on' : ''}">Primera impresión: ${im.label}</span><div class="muted small">${im.reasons.length ? im.reasons.map(r => (r.like ? '👍 ' : '👎 ') + esc(r.text)).join('<br>') : 'Tu aspecto le es indiferente.'}</div>` : ''}</div></div>
     <div class="row" style="margin-top:6px"><input class="grow" data-npcin="${n.id}" placeholder="Háblale a ${esc(n.name)}…"><button class="sm" data-npcgo="${n.id}">Decir</button></div>
     <div class="row" style="margin-top:4px"><button class="sm" data-soc="persuasion" data-n="${n.id}">🤝 Persuadir</button><button class="sm" data-soc="deception" data-n="${n.id}">🎭 Engañar</button><button class="sm" data-soc="intimidation" data-n="${n.id}">😠 Intimidar</button><button class="sm" data-soc="performance" data-n="${n.id}">🎵 Actuar</button></div></div>`; }).join('') : '<p class="muted">No hay NPC en este lugar.</p>'}
   <button id="amb" ${ns.length ? '' : 'disabled'}>⏳ Pasar un rato (los NPC viven)</button><p class="muted small">Tu aspecto (musculatura, figura, ropa, cicatrices, raza…) influye en cómo te tratan y en las tiradas sociales. Las respuestas aparecen en el Diario.</p></div>`;
+}
+function updNpcStat() {
+  const S = A.state, me = S.players[A.pid]; $('#clk') && ($('#clk').textContent = '🕒 ' + clockTxt(S.scene.clock ?? 600) + ' · ' + (S.scene.atm?.time || '') + ' · ' + (S.scene.atm?.weather || ''));
+  document.querySelectorAll('[data-nstat]').forEach(el => { const n = S.scene.npcsHere.find(x => x.id === el.dataset.nstat); if (!n) return; const b = n.brain; if (!b) { el.textContent = ''; return; }
+    const pr = me ? profile(me.char, n) : null, d = pr ? disposition(S, n, A.pid, pr) : 0, mem = b.mem.filter(m => m.pid === A.pid && m.k !== 'vio').slice(0, 3);
+    el.innerHTML = `${moodEmoji(b.mood)} ${esc(activityText(S, n))}${b.scared > 0 ? ' · 😨' : ''}<br><span class="muted">Afinidad contigo: <b>${d > 0 ? '+' : ''}${d}</b> (${stanceOf(d)}) · te vio ${b.fam[A.pid] || 0}×${mem.length ? '<br>Recuerda: ' + mem.map(m => esc(m.k) + (m.src ? ' <i>(rumor)</i>' : '')).join(', ') : ''}</span>`; });
 }
 function bindNPC() {
   const S = A.state; document.querySelectorAll('[data-nspr]').forEach(cv => { const n = S.scene.npcsHere.find(x => x.id === cv.dataset.nspr); if (n?.app) drawSpr(cv, npcChar(n), 2); });
@@ -363,14 +370,14 @@ function drawMap() {
       else if (ch === 'd') { rect(X + cs * .12, Y + cs * .06, cs * .76, cs * .88, tint(col, -10)); for (let k = 1; k < 4; k++) rect(X + cs * .12, Y + cs * (.06 + k * .22), cs * .76, 1, tint(col, -40)); rect(X + cs * .68, Y + cs * .5, cs * .1, cs * .1, [220, 180, 70]); }
       else if (ch === 'l') { rect(X, Y, cs, cs * .3, tint(col, -30)); for (let k = 0; k < 4; k++) rect(X + cs * (.05 + k * .24), Y + cs * .3, cs * .12, cs * .12, tint(col, 20)); }
       else { rect(X + cs * .05, Y + cs * .35, cs * .9, cs * .6, tint(col, -20)); rect(X + cs * .05, Y + cs * .3, cs * .9, cs * .12, tint(col, 30)); }
-      g.fillStyle = '#fff'; g.font = `bold ${cs * .27}px Georgia`; g.strokeStyle = '#000'; g.lineWidth = 3; const lab = ch === 'd' ? v + 'kg' : v + 'cm'; g.strokeText(lab, X + cs / 2, Y + cs * .5); g.fillText(lab, X + cs / 2, Y + cs * .5);
+      if (town) continue; g.fillStyle = '#fff'; g.font = `bold ${cs * .27}px Georgia`; g.strokeStyle = '#000'; g.lineWidth = 3; const lab = ch === 'd' ? v + 'kg' : v + 'cm'; g.strokeText(lab, X + cs / 2, Y + cs * .5); g.fillText(lab, X + cs / 2, Y + cs * .5);
     }
   }
   if (out) drawLabels(g, m, cs);
   // viñeta
   const vg = g.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
   const turn = S.combat.active ? S.combat.turn?.tokenId : null; g.font = `${cs * .34}px Georgia`;
-  const toks = S.scene.tokens.filter(t => !(t.dead && t.kind === 'monster')).sort((a, b) => a.y - b.y);
+  const toks = S.scene.tokens.filter(t => !(t.dead && t.kind === 'monster') && !t.inside).sort((a, b) => a.y - b.y);
   for (const t of toks) {
     const npc = t.kind === 'npc' ? S.scene.npcsHere?.find(o => o.id === t.nid) : null, pl = t.pid && S.players[t.pid], down = pl && t.hp <= 0, sc = pl ? pcScale(pl.char) : npc ? (npc.app?.scale || 1) * .92 : monScale(t.mid), w = cs * 1.32 * sc, cx = t.x * cs + cs / 2, base = t.y * cs + cs * .93, fr = Math.max(.34, Math.min(.62, .3 * sc + .1));
     g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(cx, base - cs * .02, cs * fr, cs * .12 + sc * 1.5, 0, 0, 7); g.fill();
@@ -381,6 +388,7 @@ function drawMap() {
     try { drawToken(g, npc ? tokenCanvas('pc', npcChar(npc)) : tokenCanvas(pl ? 'pc' : 'm', pl ? pl.char : t.mid), cx, base, w); } catch { g.fillStyle = t.color || '#888'; g.beginPath(); g.arc(cx, base - cs * .4, cs * .35, 0, 7); g.fill(); }
     if (down) { g.font = `${cs * .45}px sans-serif`; g.fillText('💤', cx, base - cs * .6); } g.globalAlpha = 1;
     const bw = cs * .84 * Math.max(1, sc * .75), by = base + 2; if (t.kind !== 'npc') { g.fillStyle = '#000'; g.fillRect(cx - bw / 2, by, bw, 5); g.fillStyle = t.hp / t.maxHp > .5 ? '#5fa05a' : t.hp / t.maxHp > .25 ? '#e0a93b' : '#c0392b'; g.fillRect(cx - bw / 2 + 1, by + 1, (bw - 2) * Math.max(0, t.hp) / t.maxHp, 3); } g.font = `${cs * .34}px Georgia`;
+    if (t.say) { g.font = `${cs * .3}px Georgia`; const tx = t.say.length > 34 ? t.say.slice(0, 33) + '…' : t.say, tw = g.measureText(tx).width + cs * .3, bx = Math.max(2, Math.min(W - tw - 2, cx - tw / 2)), byy = base - w * 1.12 - cs * .3; g.fillStyle = 'rgba(255,250,235,.95)'; g.beginPath(); g.roundRect(bx, byy - cs * .22, tw, cs * .44, cs * .12); g.fill(); g.beginPath(); g.moveTo(cx - 4, byy + cs * .21); g.lineTo(cx, byy + cs * .36); g.lineTo(cx + 4, byy + cs * .21); g.fill(); g.fillStyle = '#2a2018'; g.fillText(tx, bx + tw / 2, byy); }
     if (t.kind === 'npc') { g.font = `bold ${cs * .3}px Georgia`; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t.name.split(' ')[0], cx, base + cs * .12); g.fillStyle = '#ffe9a8'; g.fillText(t.name.split(' ')[0], cx, base + cs * .12); g.font = `${cs * .34}px Georgia`; }
     if (t.raging) { g.fillStyle = '#f55'; g.fillText('🔥', cx + cs * .4, base - w * 1.05); }
   }
@@ -389,7 +397,7 @@ function drawMap() {
 function tileFromEvent(e) { const cv = $('#map'), r = cv.getBoundingClientRect(), m = A.state.scene.map; return { x: Math.floor((e.clientX - r.left) / r.width * m.w), y: Math.floor((e.clientY - r.top) / r.height * m.h) }; }
 function mapClick(e) {
   const S = A.state; if (!S.scene.map) return; const { x, y } = tileFromEvent(e);
-  const t = S.scene.tokens.find(o => !o.dead && o.x === x && o.y === y);
+  const t = S.scene.tokens.find(o => !o.dead && !o.inside && o.x === x && o.y === y);
   if (t && t.kind === 'npc') { const n = S.scene.npcsHere?.find(o => o.id === t.nid); if (n) { A.npcFocus = n.id; $('#hint').textContent = `${n.name} — ${n.role}. ${n.personality || ''}`; const tb = document.querySelector('[data-tab="npc"],[data-tab="npcs"]'); tb?.click(); return; } }
   if (t && t.pid !== A.pid) { A.sel = A.sel === t.id ? null : t.id; drawMap(); $('#hint').textContent = `${t.name}: PG ${t.hp}/${t.maxHp}, CA ${t.ac}. ${A.sel ? 'Seleccionado como objetivo.' : ''}`; return; }
   act({ a: 'move', x, y });

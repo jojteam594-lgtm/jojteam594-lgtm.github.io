@@ -6,6 +6,7 @@ import { buildName } from './rules.js';
 import { normalizeBible, BIBLE_JSON_SHAPE } from './bible.js';
 import { describeLook, socialBonus, impression } from './looks.js';
 import { ensureNpcLooks, populate } from './folk.js';
+import { ensureBrain, assignAnchors, settle, tick as brainTick, witness, reply as brainReply, stateForAI, activityText, timeName, BASE_H } from './brain.js';
 import { genMap, BLOCKS, rollAtmosphere, sceneText } from './world.js';
 
 export const MAP_W = 20, MAP_H = 13;
@@ -162,7 +163,8 @@ export class Game {
     S.scene.tokens = S.scene.tokens.filter(t => t.kind === 'pc');
     const m = S.scene.map, y0 = m.info.roadY ? m.info.roadY[0] : 6;
     S.scene.tokens.forEach((t, i) => { const c = this.freeNear(1, Math.max(1, Math.min(m.h - 2, y0 + (i % 3) - 1 + (i > 2 ? 1 : 0)))); t.x = c.x; t.y = c.y; t.raging = false; });
-    this.placeFolk();
+    S.scene.clock = S.scene.clock ?? BASE_H[S.scene.atm.time] * 60; S.scene.atm.time = timeName((S.scene.clock / 60) % 24);
+    this.placeFolk(); assignAnchors(S); settle(S);
     const npcs = S.scene.npcsHere.length ? ` Se ve a ${S.scene.npcsHere.length > 6 ? S.scene.npcsHere.length + ' vecinos, entre ellos ' : ''}${S.scene.npcsHere.slice(0, 6).map(n => `${n.name} (${n.role})`).join(', ')}.` : '';
     this.log('Dungeon Master', `📍 **${loc.name}** (${loc.type}). ${loc.desc} ${sceneText(m, loc, S.scene.atm, S.world)}${npcs}`, 'dm');
     if (first && ['bosque','camino','aldea','ciudad','pantano','montaña'].includes(loc.type)) this.log('Dungeon Master', `🧭 Vuestra historia empieza aquí, a cielo abierto. El mundo está a vuestro alrededor: explorad, hablad con la gente y seguid el camino.`, 'dm');
@@ -175,11 +177,7 @@ export class Game {
     for (const n of npcs) { let c = null; while (spots.length && !c) { const sp = spots.pop(); if (!this.occupied(sp.x, sp.y) && sp.x > 3) c = sp; } if (!c) c = this.freeNear(8 + rnd(18), 2 + rnd(12)); if (!c) continue;
       S.scene.tokens.push({ id: 't' + uid(), kind: 'npc', nid: n.id, name: n.name, x: c.x, y: c.y, ox: c.x, oy: c.y, hp: 1, maxHp: 1, ac: 10, speed: 30 }); }
   }
-  wander() {
-    const S = this.state, m = S.scene.map; if (!m || S.combat.active) return; const ts = S.scene.tokens.filter(t => t.kind === 'npc'); if (!ts.length) return;
-    for (let i = 0; i < 2; i++) { const t = pick(ts), dx = rnd(3) - 2, dy = rnd(3) - 2; if (!dx && !dy) continue; const x = t.x + dx, y = t.y + dy; if (Math.abs(x - t.ox) > 3 || Math.abs(y - t.oy) > 3) continue; if (this.walkable(x, y) && !this.occupied(x, y, t.id)) { t.x = x; t.y = y; } }
-    this.emit();
-  }
+  wander() { const S = this.state; if (!S.scene.map || S.combat.active) return; if (brainTick(S, (x, y) => this.walkable(x, y), (x, y, id) => this.occupied(x, y, id))) this.emit(); }
   spawn(id, n, autoCombat) {
     const S = this.state, M = MONSTERS[id]; if (!M || !S.scene.map) return;
     const existing = S.scene.tokens.filter(t => t.mid === id).length;
@@ -205,11 +203,11 @@ export class Game {
     const mem = S.npcMem[npcId] = S.npcMem[npcId] || [];
     this.queueDM(async () => {
       let line;
-      const im = impression(p.char, npc);
+      const im = impression(p.char, npc), auto = brainReply(S, npc, pid, text, outcome);
       if (roleOn(this.cfg, 'npc')) {
-        try { mem.push({ role: 'user', content: `${p.char.name} (${describeLook(p.char)}) te dice: ${text}` }); line = await callLLM(this.cfg, 'npc', npcSystem(S.world, npc, this.attitudeNote(p.char, npc, im, outcome)), mem.slice(-12), { maxTokens: 260 }); mem.push({ role: 'assistant', content: line }); }
-        catch (e) { mem.pop(); this.log('Sistema', `La IA de NPC falló (${e.message}); respuesta automática.`); line = offlineNPC(npc, text, im.label, outcome); }
-      } else line = offlineNPC(npc, text, im.label, outcome);
+        try { mem.push({ role: 'user', content: `${p.char.name} (${describeLook(p.char)}) te dice: ${text}` }); line = await callLLM(this.cfg, 'npc', npcSystem(S.world, npc, this.attitudeNote(p.char, npc, im, outcome) + stateForAI(S, npc, pid)), mem.slice(-12), { maxTokens: 260 }); mem.push({ role: 'assistant', content: line }); }
+        catch (e) { mem.pop(); this.log('Sistema', `La IA de NPC falló (${e.message}); respuesta automática.`); line = auto; }
+      } else line = auto;
       this.log(npc.name, line, 'npc');
     });
   }
@@ -219,7 +217,7 @@ export class Game {
       if (roleOn(this.cfg, 'npc')) {
         try { const raw = await callLLM(this.cfg, 'npc', 'Das vida a NPC de D&D. Para cada NPC escribe UNA línea con lo que hace o dice ahora mismo, coherente con su personalidad. Formato exacto, una por línea: Nombre: texto. En español.', [{ role: 'user', content: `Mundo ${S.world?.name}. Lugar: ${S.scene.locId}.\n` + ns.map(n => `${n.name} (${n.role}, ${n.personality})`).join('\n') + `\nContexto reciente:\n${this.transcript()}` }], { maxTokens: 400 });
           raw.split('\n').filter(l => l.includes(':')).forEach(l => { const i = l.indexOf(':'); this.log(l.slice(0, i).replace(/[*-]/g, '').trim(), l.slice(i + 1).trim(), 'npc'); }); return; } catch (e) { /* offline */ } }
-      ns.forEach(n => this.log(n.name, offlineAmbient(n), 'npc'));
+      ns.slice(0, 6).forEach(n => { ensureBrain(n); this.log(n.name, `*${activityText(S, n)}.* ${n.brain.life.tic ? '*' + n.brain.life.tic + '.*' : ''}`, 'npc'); });
     });
   }
 
@@ -256,6 +254,7 @@ export class Game {
   /* ---------- combate ---------- */
   startCombat(firstId) {
     const S = this.state, foes = S.scene.tokens.filter(t => t.kind === 'monster' && !t.dead); if (!foes.length) return this.log('Sistema', 'No hay enemigos en escena.');
+    witness(S, 'combat');
     const rolls = S.scene.tokens.filter(t => t.kind !== 'npc' && !t.dead && this.hpOf(t) > 0).map(t => { const dex = t.pid ? mod(S.players[t.pid].char.abilities.dex) : mod(MONSTERS[t.mid].dex); const r = d20(dex); return { id: t.id, v: r.total + dex / 100, r }; });
     rolls.sort((a, b) => b.v - a.v); if (firstId) { const i = rolls.findIndex(r => r.id === firstId); if (i > 0) rolls.unshift(...rolls.splice(i, 1)); }
     S.combat = { active: true, order: rolls.map(r => r.id), idx: -1, round: 1, turn: null };
@@ -288,7 +287,7 @@ export class Game {
   checkEnd() {
     const S = this.state, C = S.combat; const foes = S.scene.tokens.filter(t => t.kind === 'monster' && !t.dead), pcs = S.scene.tokens.filter(t => t.pid && !t.dead && this.hpOf(t) > 0);
     if (!foes.length) { const xp = S.scene.tokens.filter(t => t.kind === 'monster').reduce((a, t) => a + (MONSTERS[t.mid]?.xp || 0), 0); const live = Object.values(S.players); live.forEach(p => p.char.xp += Math.floor(xp / Math.max(1, live.length)));
-      S.scene.tokens = S.scene.tokens.filter(t => t.kind !== 'monster'); this.endCombat(`🏆 ¡Victoria! Cada héroe gana ${Math.floor(xp / Math.max(1, live.length))} PX.`); return true; }
+      S.scene.tokens = S.scene.tokens.filter(t => t.kind !== 'monster'); witness(S, 'victory'); this.endCombat(`🏆 ¡Victoria! Cada héroe gana ${Math.floor(xp / Math.max(1, live.length))} PX.`); return true; }
     if (!pcs.length) { this.endCombat('☠ El grupo ha caído…'); return true; }
     return false;
   }
