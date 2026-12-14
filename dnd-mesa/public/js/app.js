@@ -4,6 +4,7 @@ import { PROVIDERS, ROLES, loadConfig, saveConfig, roleOn, callLLM } from './ai.
 import { Game, MAP_W, MAP_H } from './game.js';
 import { Net, LocalNet } from './net.js';
 import { OPT, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, LIP_COLORS, defaultLook, randomLook, describeLook, impression, socialBonus, ensureLook, npcChar } from './looks.js';
+import { publicBible } from './bible.js';
 import { spriteFor, drawPortrait, SW, SH } from './sprite.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -27,9 +28,11 @@ const act = d => { if (!A.net) return; if (A.net.isHost) A.game.handle(A.pid, d)
 function api() {
   return {
     getAI: () => A.cfg,
-    broadcast: s => { A.state = s; if (A.net?.ws) A.net.send('all', { a: 'state', s }); store.set('dndmesa.save', s); if (A.view === 'table') renderTable(); },
+    broadcast: s => { A.state = s; if (A.net?.ws) A.net.send('all', { a: 'state', s: stripState(s) }); store.set('dndmesa.save', s); if (A.view === 'table') renderTable(); },
     toPlayer: (pid, d) => { if (pid === A.pid) clientMsg(d); else A.net.send(pid, d); } };
 }
+// Los jugadores no reciben secretos del DM (verdad oculta, antagonista, notas, secretos de NPC).
+function stripState(s) { if (!s.world) return s; const hide = ({ secret, knows, ...r }) => r; return { ...s, world: { ...s.world, bible: publicBible(s.world.bible), npcs: s.world.npcs.map(hide) }, scene: { ...s.scene, npcsHere: (s.scene.npcsHere || []).map(hide) }, npcMem: {} }; }
 function clientMsg(d) { if (d.a === 'state') { A.state = d.s; if (A.view !== 'table') { A.view = 'table'; render(); } else renderTable(); } else if (d.a === 'toast') toast(d.text); }
 
 async function start(mode, opts = {}) {
@@ -184,7 +187,7 @@ function tableShell() {
   const cv = $('#map'); cv.onclick = mapClick; cv.onmousemove = mapHover;
   A.lastHtml = {}; A.logN = 0; A.logBuilt = false;
 }
-const TABS = [['log', '📜 Diario'], ['char', '🧝 Ficha'], ['npc', '💬 NPC'], ['world', '🌍 Mundo'], ['dice', '🎲 Dados']];
+const TABS = [['log', '📜 Diario'], ['char', '🧝 Ficha'], ['npc', '💬 NPC'], ['world', '🌍 Mundo'], ['bible', '📖 Biblia'], ['dice', '🎲 Dados']];
 function renderTable() {
   const S = A.state; if (!S || !$('#tabs')) return;
   const me = S.players[A.pid], wr = S.world;
@@ -202,6 +205,7 @@ function renderTab() {
   if (A.tab === 'char') return setHTML('char', body, me ? charHTML(me.char) : '', bindChar);
   if (A.tab === 'npc') return setHTML('npc', body, npcHTML(), bindNPC);
   if (A.tab === 'world') return setHTML('world', body, worldHTML(), bindWorld);
+  if (A.tab === 'bible') return setHTML('bible', body, bibleHTML(), bindBible);
   if (A.tab === 'dice') return setHTML('dice', body, `<div class="card"><h3>Dados</h3><div class="grid3">${[4, 6, 8, 10, 12, 20, 100].map(d => `<button data-d="${d}">d${d}</button>`).join('')}</div><label>Fórmula (ej. 2d6+3)</label><div class="row"><input id="dx" class="grow" placeholder="1d20+5"><button id="dgo">Tirar</button></div><p class="muted small">Las tiradas se muestran a toda la mesa en el diario.</p></div>`, () => { document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => act({ a: 'roll', expr: '1d' + b.dataset.d })); $('#dgo').onclick = () => { const v = $('#dx').value.trim(); if (v) act({ a: 'roll', expr: v }); }; });
 }
 function renderLog() {
@@ -378,4 +382,28 @@ function openAISettings() {
     $('#x').onclick = () => d.close(); $('#ok').onclick = () => { A.cfg = cfg; saveConfig(cfg); d.close(); toast('Ajustes de IA guardados.'); if (A.view === 'home') render(); else { A.lastHtml = {}; if (A.state) renderTable(); } };
   };
   draw(); d.showModal();
+}
+
+/* ================= biblia del mundo ================= */
+function bibleHTML() {
+  const S = A.state, w = S.world, b = w?.bible, host = isHost(); if (!b) return '<div class="card muted">Aún no hay mundo. Créalo desde el Diario.</div>';
+  const T = t => `<span class="tag">${esc(t)}</span>`;
+  let h = `<div class="card"><h3>📖 ${esc(w.name)}</h3><p class="small muted">Origen · edad ${esc(b.cosmos.age)}</p><p>${esc(b.cosmos.origin)}</p><p class="small"><b>Tema:</b> ${esc(b.theme.conflict)} <i>${esc(b.theme.question)}</i></p></div>
+  <div class="card"><h3>Panteón</h3><div class="chips">${b.cosmos.pantheon.map(g => `<span class="chip" title="${esc(g.epithet)}"><b>${esc(g.domain)}</b>: ${esc(g.name)}</span>`).join('')}</div></div>
+  <div class="card"><h3>Arco de la campaña</h3>${b.arc.map(a => `<div class="pb"><span><b>${esc(a.label)}</b> <span class="muted small">${esc(a.range)}</span></span></div><div class="small muted" style="margin:-1px 0 6px 8px">${esc(a.desc)}</div>`).join('')}</div>
+  <div class="card"><h3>Continentes</h3>${b.continents.map(c => `<p class="small"><b>${esc(c.name)}</b> — ${esc(c.identity)}<br><span class="muted">Cómo llegar: ${esc(c.access)}</span></p>`).join('')}</div>
+  <div class="card"><h3>Pueblos y criaturas</h3>${b.peoples.map(p => `<div class="pb"><span><b>${esc(p.name)}</b> <span class="muted small">${esc(p.note)}</span></span><span>${String(p.traits).split(',').map(t => T(t.trim())).join(' ')}</span></div>`).join('')}<p class="muted small">B buenos · N neutrales · M malignos · Sr razonan · Nr no razonan · Ag agresivos · P pacíficos · L lenguaje común · SinL sin lenguaje · R rencorosos · Ah amigables con humanos</p></div>
+  <div class="card"><h3>Sitios especiales</h3>${b.sites.map(s => `<p class="small"><b>${esc(s.name)}</b>: ${s.kinds.map(k => `${esc(k.type)} ${k.pct}% (${esc(k.desc)})`).join(' · ')}<br>✔ Puede: ${s.can.map(esc).join('; ')}<br>✘ No puede: ${s.cannot.map(esc).join('; ')}</p>`).join('')}</div>
+  <div class="card"><h3>Economía y gremio</h3>${b.economy.map(e => `<div class="pb"><span><b>${esc(e.coin)}</b> (${esc(e.value)})</span><span class="small muted">${esc(e.use)}</span></div>`).join('')}<p class="small">Rangos: ${b.ranks.tiers.map(t => `<b>${esc(t.rank)}</b> ${esc(t.level)}`).join(' · ')}</p><p class="muted small">${esc(b.ranks.rules)}</p></div>`;
+  if (host) h += `<div class="card"><h3>🔒 Secretos del DM</h3><details><summary class="muted">Mostrar (¡spoilers!)</summary>${b.truth ? `<p class="small"><b>Creen:</b> ${esc(b.truth.surface)}<br><b>Verdad:</b> ${esc(b.truth.real)}<br><b>Lo saben:</b> ${esc(b.truth.whoKnows)}</p>` : ''}${b.cosmos.sealed ? `<p class="small"><b>Entidad sellada:</b> ${esc(b.cosmos.sealed.name)} (${esc(b.cosmos.sealed.domain)}). ${esc(b.cosmos.sealed.note)}</p>` : ''}${b.antagonist ? `<p class="small"><b>Antagonista:</b> ${esc(b.antagonist.name)}, ${esc(b.antagonist.role)}<br>Motivo: ${esc(b.antagonist.motive)}<br>Sabe: ${esc(b.antagonist.knows)}<br>Oculta: ${esc(b.antagonist.hides)}<br>Habla: ${esc(b.antagonist.speech)}</p>` : ''}</details><p class="muted small">Los jugadores conectados por LAN no reciben esta información.</p></div>
+  <div class="card"><h3>✍ Tu propia biblia</h3><p class="muted small">Pega o sube un texto (.txt/.md) con tu lore. El DM (IA o automático) lo tendrá presente. ${roleOn(A.cfg, 'world') ? 'Marca «Estructurar» para que la IA lo ordene en secciones.' : 'Con una IA de mundos activada puedes estructurarlo en secciones.'} Es solo narrativa: las reglas siguen siendo las de D&amp;D 5e.</p>
+    <textarea id="lore" rows="6" placeholder="Pega aquí tu texto de worldbuilding…">${esc(b.lore)}</textarea>
+    <div class="row" style="margin-top:6px"><input type="file" id="lorefile" accept=".txt,.md,text/plain" class="grow"><label style="margin:0"><input type="checkbox" id="lorestruct" ${roleOn(A.cfg, 'world') ? 'checked' : ''}> Estructurar con IA</label><button class="pri" id="loresave">Guardar / importar</button></div>
+    <label>Notas privadas del DM</label><textarea id="dmnotes" rows="3">${esc(b.dmNotes)}</textarea><button class="sm" id="notesave" style="margin-top:6px">Guardar notas</button></div>`;
+  return h;
+}
+function bindBible() {
+  const g = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
+  const f = $('#lorefile'); if (f) f.onchange = async () => { $('#lore').value = await f.files[0].text(); };
+  g('#loresave', () => act({ a: 'importlore', text: $('#lore').value, structure: $('#lorestruct').checked })); g('#notesave', () => act({ a: 'setbible', field: 'dmNotes', text: $('#dmnotes').value }));
 }

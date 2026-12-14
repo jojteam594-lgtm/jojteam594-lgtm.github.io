@@ -3,6 +3,7 @@ import { MONSTERS, SPELLS, WEAPONS, SKILLS, CLASSES, RACES, ARMOR } from './data
 import { rnd, pick, uid, mod, rollDice, d20, d20str, dist, fmt, skillBonus, saveBonus, obstacleCheck, bodyStats, weaponAttack, spellStats, clamp } from './rules.js';
 import { callLLM, roleOn, dmSystem, npcSystem, worldPrompt, extractJSON, normalizeWorld, offlineWorld, parseDirectives, offlineDM, offlineOutcome, offlineNPC, offlineAmbient } from './ai.js';
 import { buildName } from './rules.js';
+import { normalizeBible, BIBLE_JSON_SHAPE } from './bible.js';
 import { describeLook, socialBonus, impression, ensureNpcLooks } from './looks.js';
 
 export const MAP_W = 20, MAP_H = 13;
@@ -81,6 +82,8 @@ export class Game {
       case 'spawn': if (this.isHost(from)) this.spawn(m.id, +m.n || 1, true); break;
       case 'startcombat': if (this.isHost(from)) this.startCombat(); break;
       case 'endcombat': if (this.isHost(from)) this.endCombat('El anfitrión da por terminado el combate.'); break;
+      case 'setbible': if (this.isHost(from) && this.state.world?.bible && ['lore', 'dmNotes'].includes(m.field)) { this.state.world.bible[m.field] = String(m.text || '').slice(0, 30000); this.toast(from, 'Guardado.'); this.emit(); } break;
+      case 'importlore': if (this.isHost(from)) this.importLore(String(m.text || '').slice(0, 40000), !!m.structure); break;
       case 'genworld': if (this.isHost(from)) this.genWorld(m.idea || ''); break;
     }
   }
@@ -152,12 +155,27 @@ export class Game {
   async genWorld(idea) {
     this.queueDM(async () => {
       let w; this.log('Sistema', 'Creando mundo…');
-      if (roleOn(this.cfg, 'world')) { try { const raw = await callLLM(this.cfg, 'world', 'Eres un diseñador de mundos de fantasía para D&D 5e. Respondes solo JSON válido.', [{ role: 'user', content: worldPrompt(idea) }], { maxTokens: 2200, temperature: 1, json: true }); w = normalizeWorld(extractJSON(raw)); }
+      if (roleOn(this.cfg, 'world')) { try { const raw = await callLLM(this.cfg, 'world', 'Eres un diseñador de mundos de fantasía para D&D 5e. Respondes solo JSON válido.', [{ role: 'user', content: worldPrompt(idea) }], { maxTokens: 5000, temperature: 1, json: true }); w = normalizeWorld(extractJSON(raw)); }
         catch (e) { this.log('Sistema', `La IA creadora de mundos falló (${e.message}); uso el generador automático.`); } }
       if (!w) w = normalizeWorld(offlineWorld(idea));
       ensureNpcLooks(w); this.state.world = w; this.state.npcMem = {};
       this.log('Dungeon Master', `🌍 **${w.name}** — ${w.summary}\nGancho: ${w.hook}`, 'dm');
       this.travel(w.locations[0].id, false);
+    });
+  }
+  importLore(text, structure) {
+    const W = this.state.world; if (!W) return this.log('Sistema', 'Primero crea un mundo y luego importa tu biblia.');
+    if (!text.trim()) return;
+    this.queueDM(async () => {
+      W.bible.lore = text;
+      if (structure && roleOn(this.cfg, 'world')) {
+        try {
+          this.log('Sistema', 'Estructurando tu biblia con la IA…');
+          const prompt = 'Texto del autor:\n<<<\n' + text.slice(0, 24000) + '\n>>>\n\nConviértelo en este JSON conservando fielmente los nombres, cifras y hechos del autor (no inventes nada que contradiga el texto; si falta algo déjalo vacío): {' + BIBLE_JSON_SHAPE + '}\nNo cambies las reglas base de D&D 5e: lo que sea mecánica ajena al SRD déjalo solo como narrativa en "note"/"desc".';
+          const raw = await callLLM(this.cfg, 'world', 'Conviertes documentos de worldbuilding en JSON estructurado para D&D 5e. Respondes solo JSON válido.', [{ role: 'user', content: prompt }], { maxTokens: 5000, temperature: .2, json: true });
+          const j = extractJSON(raw); W.bible = normalizeBible(j.bible || j, W.bible); W.bible.lore = text; this.log('Sistema', '✅ Biblia estructurada. Revisa la pestaña 📖 Biblia.');
+        } catch (e) { this.log('Sistema', 'No pude estructurarla (' + e.message + '). La guardé como notas de lore: el DM la usará igualmente.'); }
+      } else this.log('Sistema', '📖 Biblia guardada como notas de lore (el DM las tendrá en cuenta).');
     });
   }
   travel(locId, quiet) {

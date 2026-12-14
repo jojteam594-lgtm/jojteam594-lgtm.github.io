@@ -2,6 +2,7 @@
 // Reglas y dados SIEMPRE los resuelve el código; la IA solo narra, inventa mundo y da voz a los NPCs.
 import { rnd, pick, uid } from './rules.js';
 import { MONSTERS } from './data.js';
+import { offlineBible, normalizeBible, BIBLE_JSON_SHAPE, bibleToText } from './bible.js';
 
 export const PROVIDERS = {
   off: { label: 'Sin IA (modo automático)', needsKey: false },
@@ -83,11 +84,11 @@ export function dmSystem(state, players) {
   const party = players.map(p => `- ${p.name}: ${p.race} ${p.cls}, PG ${p.hp}/${p.maxHp}, ${p.body}`).join('\n');
   const npcs = (state.scene.npcsHere || []).map(n => `${n.name} (${n.role}, ${n.personality})`).join('; ');
   const mons = state.scene.tokens.filter(t => t.kind === 'monster' && !t.dead).map(t => `${t.name} PG ${t.hp}/${t.maxHp}`).join(', ');
-  return `${rulesBlock}\n\nMUNDO: ${w ? `${w.name} — ${w.summary} Tono: ${w.tone}.` : 'sin definir'}\nLUGAR ACTUAL: ${loc ? `${loc.name} (${loc.type}) — ${loc.desc}` : 'desconocido'}\nLUGARES CONOCIDOS: ${(w?.locations || []).map(l => `${l.id}=${l.name}`).join(', ')}\nNPC PRESENTES: ${npcs || 'ninguno'}\nENEMIGOS EN ESCENA: ${mons || 'ninguno'}${state.combat.active ? ' (EN COMBATE)' : ''}\nGANCHO: ${w?.hook || ''}\nGRUPO:\n${party}`;
+  return `${rulesBlock}\n\nMUNDO: ${w ? `${w.name} — ${w.summary} Tono: ${w.tone}.` : 'sin definir'}\nLUGAR ACTUAL: ${loc ? `${loc.name} (${loc.type}) — ${loc.desc}` : 'desconocido'}\nLUGARES CONOCIDOS: ${(w?.locations || []).map(l => `${l.id}=${l.name}`).join(', ')}\nNPC PRESENTES: ${npcs || 'ninguno'}\nENEMIGOS EN ESCENA: ${mons || 'ninguno'}${state.combat.active ? ' (EN COMBATE)' : ''}\nGANCHO: ${w?.hook || ''}\nBIBLIA DEL MUNDO (respétala; no reveles lo marcado como secreto hasta que los jugadores lo descubran):\n${w?.bible ? bibleToText(w.bible, { secrets: true, max: 3500 }) : ''}\nGRUPO:\n${party}`;
 }
 
 export function npcSystem(world, npc, extra = '') {
-  return `Eres ${npc.name}, ${npc.role} en el mundo "${world?.name}". Personalidad: ${npc.personality}. Forma de hablar: ${npc.voice}. Sabes: ${npc.knows}. Secreto (no lo reveles fácilmente): ${npc.secret}.
+  return `Eres ${npc.name}, ${npc.role} en el mundo "${world?.name}". Personalidad: ${npc.personality}. Forma de hablar: ${npc.voice}. Sabes: ${npc.knows}. Secreto (no lo reveles fácilmente): ${npc.secret}.\nCONTEXTO DEL MUNDO: ${world?.bible ? bibleToText(world.bible, { secrets: false, max: 900 }) : ''}
 Responde SIEMPRE en español, en primera persona y en personaje, en 1-3 frases. Puedes añadir una breve acción entre asteriscos. No rompas el personaje ni menciones reglas o dados.${extra}`;
 }
 
@@ -97,7 +98,7 @@ Responde SOLO con JSON válido (sin texto extra) con esta forma exacta:
 {"name":"","tone":"","summary":"(2-3 frases)","hook":"(gancho de aventura inicial)","factions":[{"name":"","desc":""}],
 "locations":[{"id":"corto_sin_espacios","name":"","type":"ciudad|aldea|bosque|mazmorra|cueva|ruinas|camino|pantano|montaña|castillo","desc":"(1-2 frases)","danger":0-3,"monsters":["ids del SRD entre: ${Object.keys(MONSTERS).join(',')}"],"x":0-100,"y":0-100}],
 "npcs":[{"name":"","role":"","personality":"","voice":"cómo habla","knows":"","secret":"","loc":"id de lugar"}]}
-Incluye 6 lugares (empezando por una aldea o ciudad segura) y 4 NPC.`;
+Incluye 6 lugares (empezando por una aldea o ciudad segura; cada lugar puede llevar \"role\": funciones del sitio como gremio, herrería, biblioteca) y 4 NPC.\nAdemás añade una BIBLIA DEL MUNDO dentro del mismo JSON, con esta forma: {BIBLE}.\nCapas de verdad: lo que creen los mortales vs lo que es cierto vs quién lo sabe. Los sitios especiales deben tener reglas con límites (qué PUEDE y qué NO PUEDE hacer) equivalentes a conjuros u objetos del SRD de D&D 5e. REGLAS ESTRICTAS: no modifiques las reglas base de D&D 5e; no inventes poderes, bendiciones ni estadísticas con mecánicas nuevas; usa solo criaturas SRD; nombres originales.`.replace("{BIBLE}", BIBLE_JSON_SHAPE);
 }
 
 /* ============ MODO SIN IA: generadores procedurales ============ */
@@ -131,6 +132,7 @@ export function offlineWorld(idea) {
     w.locations.push({ id, name: `${pick(T.names)} ${nm()}`, type: t, desc: pick(T.desc), danger: T.danger, monsters: T.monsters, x: 12 + ((i * 37) % 76) + rnd(8), y: 14 + ((i * 53) % 66) + rnd(8) });
     used.push(id);
   });
+  w.bible = offlineBible(); const feats = ['gremio de aventureros, herrería, posada, mercado', 'sendero con carteles y mojones', 'claros y lagos escasos', 'mazmorra artificial con varios pisos', 'ruinas con inscripciones', 'biblioteca real y mercado amplio']; w.locations.forEach((l, i) => l.role = feats[i] || '');
   for (let i = 0; i < 4; i++) {
     const [role, personality, voice] = ROLES_NPC[(rnd(ROLES_NPC.length) - 1 + i) % ROLES_NPC.length];
     w.npcs.push({ id: 'n' + (i + 1), name: nm(), role, personality, voice, knows: `rumores sobre ${pick(w.locations).name}`, secret: pick(SECRETS), loc: i === 0 ? 'l1' : pick(used) });
@@ -140,9 +142,10 @@ export function offlineWorld(idea) {
 export function normalizeWorld(j) {
   const w = { name: j.name || 'Mundo sin nombre', tone: j.tone || '', summary: j.summary || '', hook: j.hook || '', factions: j.factions || [], locations: [], npcs: [] };
   (j.locations || []).forEach((l, i) => w.locations.push({ id: String(l.id || 'l' + (i + 1)).replace(/\s+/g, '_'), name: l.name || 'Lugar', type: LOC_TYPES[l.type] ? l.type : 'camino', desc: l.desc || '', danger: Math.max(0, Math.min(3, +l.danger || 0)),
-    monsters: (l.monsters || []).filter(m => MONSTERS[m]), x: Math.max(5, Math.min(95, +l.x || rnd(90))), y: Math.max(5, Math.min(95, +l.y || rnd(90))) }));
+    monsters: (l.monsters || []).filter(m => MONSTERS[m]), x: Math.max(5, Math.min(95, +l.x || rnd(90))), y: Math.max(5, Math.min(95, +l.y || rnd(90))), role: l.role || '' }));
   (j.npcs || []).forEach((n, i) => w.npcs.push({ id: 'n' + (i + 1), name: n.name || 'Forastero', role: n.role || 'viajero', personality: n.personality || 'reservado', voice: n.voice || 'habla normal', knows: n.knows || 'poco', secret: n.secret || 'ninguno', loc: n.loc && w.locations.some(l => l.id === n.loc) ? n.loc : w.locations[0]?.id }));
   if (!w.locations.length) throw new Error('Mundo sin lugares');
+  w.bible = normalizeBible(j.bible);
   return w;
 }
 

@@ -23,6 +23,12 @@ Imprime direcciones tipo `http://192.168.1.20:3000`. Todos abren esa dirección 
 - 14 monstruos del SRD, generador de mundos con lugares, facciones y NPC.
 - Guardado automático (solo/anfitrión), exportar/importar partida.
 
+## Biblia del mundo (📖)
+Cada mundo trae una "biblia" en capas: origen y panteón, **verdad oculta** (lo que creen los mortales / lo que es cierto / quién lo sabe), tema central, arco de campaña por etapas, continentes con identidad, pueblos con claves de rasgos (B/N/M, Sr/Nr, Ag/P…), sitios especiales con reglas de **qué PUEDE y qué NO PUEDE** hacer, economía, rangos de gremio y un antagonista (motivo, qué sabe, qué oculta). La generan la IA o el modo automático.
+- Es **solo narrativa**: no modifica las reglas base de D&D 5e; los efectos especiales equivalen a conjuros/objetos del SRD y la IA lo recibe como regla estricta.
+- Los **secretos** (verdad oculta, antagonista, entidad sellada, notas del DM, secretos de NPC) solo los ve el anfitrión: no se envían a los jugadores por LAN.
+- **Tu propia biblia**: pega o sube un `.txt`/`.md` (convierte tu PDF a texto antes). El DM lo tiene siempre presente; con una IA de mundos activada puede estructurarlo en secciones conservando tus nombres y datos.
+
 ## Las IA (roles independientes)
 Ajustes → ⚙ IA. Cada rol (**DM**, **creador de mundos**, **NPC**) elige su proveedor: Claude, OpenAI/compatible, Gemini, Ollama o LM Studio (locales y gratis), o *Sin IA*.
 - **Regla de diseño:** los dados, el daño y las reglas los resuelve siempre el código; la IA solo narra, inventa mundo y da voz a los NPC. Así no hace trampa ni se inventa resultados.
