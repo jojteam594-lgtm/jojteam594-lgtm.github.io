@@ -177,7 +177,7 @@ export class Game {
     for (const n of npcs) { let c = null; while (spots.length && !c) { const sp = spots.pop(); if (!this.occupied(sp.x, sp.y) && sp.x > 3) c = sp; } if (!c) c = this.freeNear(8 + rnd(18), 2 + rnd(12)); if (!c) continue;
       S.scene.tokens.push({ id: 't' + uid(), kind: 'npc', nid: n.id, name: n.name, x: c.x, y: c.y, ox: c.x, oy: c.y, hp: 1, maxHp: 1, ac: 10, speed: 30 }); }
   }
-  wander() { const S = this.state; if (!S.scene.map || S.combat.active) return; if (brainTick(S, (x, y) => this.walkable(x, y), (x, y, id) => this.occupied(x, y, id))) this.emit(); }
+  wander() { const S = this.state; if (!S.scene.map || S.combat.active) return; if (S.scene.news) { this.log('Dungeon Master', S.scene.news, 'dm'); S.scene.news = null; } if (brainTick(S, (x, y) => this.walkable(x, y), (x, y, id) => this.occupied(x, y, id))) this.emit(); }
   spawn(id, n, autoCombat) {
     const S = this.state, M = MONSTERS[id]; if (!M || !S.scene.map) return;
     const existing = S.scene.tokens.filter(t => t.mid === id).length;

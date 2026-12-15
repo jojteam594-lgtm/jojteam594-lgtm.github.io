@@ -12,12 +12,25 @@ export const timeName = h => h < 5.5 ? 'noche' : h < 7.5 ? 'amanecer' : h < 11 ?
 const inWin = (h, a, b) => a <= b ? h >= a && h < b : h >= a || h < b;
 const clockTxt = c => { const h = Math.floor(hourOf(c)), m = Math.floor(c % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 export { clockTxt };
+const DAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+export const dayName = c => DAYS[Math.floor(c / 1440) % 7];
+// calendario semanal de la aldea: mercado (miércoles por la mañana) y fiesta (sábado por la tarde-noche)
+const eventOf = c => { const d = Math.floor(c / 1440) % 7, h = hourOf(c); if (d === 2 && h >= 8 && h < 14) return { k: 'mercado', where: 'en el mercado', key: 'm' + Math.floor(c / 1440), msg: '🛒 Es día de mercado: la plaza se llena de gente y de voces.' }; if (d === 5 && h >= 17 && h < 23.5) return { k: 'fiesta', where: 'en la fiesta', key: 'f' + Math.floor(c / 1440), msg: '🎻 Esta tarde hay fiesta en la plaza: se oye música y reparten bebida.' }; return null; };
+const QUIRKS = [
+  { id: 'selftalk', p: .02, say: ['*habla sola*', '*murmura para sí*'] }, { id: 'hum', p: .025, say: ['*tararea una melodía*', '*silba bajito*'] },
+  { id: 'cry', p: .03, cond: b => b.mood < 38, say: ['*se seca una lágrima a escondidas*', '*suspira hondo*'] }, { id: 'nostalgia', p: .03, cond: b => b.age > 55, say: ['En mis tiempos esto era distinto…', '*mira el camino, pensativo*'] },
+  { id: 'give', p: .012, say: ['*reparte unas sobras a un crío*', '*deja un trozo de pan a un perro*'] }, { id: 'apple', p: .01, say: ['*toma una manzana del puesto “por costumbre”*', '*devuelve la manzana que cogió ayer*'] },
+  { id: 'cough', p: .03, cond: b => b.age > 60 || b.need.pain > 60, say: ['*se frota la rodilla*', '*tose y se sienta un momento*'] }, { id: 'lock', p: .02, say: ['*revisa el cerrojo… otra vez*'] },
+  { id: 'dream', p: .02, say: ['*se queda mirando a lo lejos*', '*sonríe sin motivo*'] }, { id: 'grumble', p: .03, cond: b => b.need.hunger > 78 || b.need.pain > 70, say: ['*gruñe*', '¡Qué día más largo!'] },
+];
+const LIFESPAN = { dwarf: 350, elf: 750, gnome: 450, halfling: 150, halforc: 75, dragonborn: 80, tiefling: 100, halfelf: 180, human: 80 };
+const ageOf = npc => npc.app?.body?.age != null ? Math.round(npc.app.body.age * 80 / (LIFESPAN[npc.app.raceId] || 80)) : null ?? (/niñ[oa]/.test(npc.role || '') ? 8 : /anciano|anciana|ermita|abuel/.test(npc.role || '') ? 72 : 20 + Math.floor(Math.random() * 35));
 
 /* ---------- vida privada: hechos que hacen a cada persona única ---------- */
 const LIFE = {
-  worry: ['la cosecha de este año', 'las deudas con el molinero', 'unos ruidos raros en el desván', 'la tos que no se le va a su madre', 'que su hijo quiera irse a ser aventurero', 'que el invierno llegue pronto', 'un hermano del que no sabe nada desde hace meses', 'que suban los impuestos'],
+  worry: ['la cosecha de este año', 'las deudas con el molinero', 'unos ruidos raros en el desván', 'la tos que no se le quita a mi madre', 'que mi hijo quiera irse a ser aventurero', 'que el invierno llegue pronto', 'un hermano del que no sé nada desde hace meses', 'que suban los impuestos'],
   hobby: ['tallar figuritas de madera', 'criar palomas', 'coleccionar piedras con forma curiosa', 'cantar en la taberna', 'jugar a los dados', 'recoger setas', 'dibujar mapas', 'pescar al amanecer'],
-  dream: ['abrir un negocio propio algún día', 'ver el mar una vez en la vida', 'ahorrar para una casa más grande', 'viajar a la capital', 'aprender a leer bien', 'que su pueblo sea famoso por algo'],
+  dream: ['abrir un negocio propio algún día', 'ver el mar una vez en la vida', 'ahorrar para una casa más grande', 'viajar a la capital', 'aprender a leer bien', 'que este pueblo sea famoso por algo'],
   grudge: ['su vecino, por una cerca movida', 'los recaudadores', 'el cura anterior', 'cierta familia del otro lado del arroyo', 'los bardos que no pagan', 'los lobos, por lo que hicieron a su ganado'],
   tic: ['se rasca la nuca', 'tararea una melodía', 'se limpia las manos en la ropa', 'mira al cielo antes de hablar', 'se frota las manos', 'mordisquea una brizna de paja', 'suspira largo', 'se atusa el pelo'],
   fav: ['el pan con miel', 'el estofado de los domingos', 'el vino aguado de la posada', 'las manzanas asadas', 'el queso curado'],
@@ -29,18 +42,31 @@ const TRAIT_RX = [
 ];
 const ROLE_RX = [[/herrer/, 'smith'], [/tabern|posader/, 'inn'], [/sacerdot|clérig|monj|acólit/, 'priest'], [/mercader|buhonero|tender|banquer/, 'trader'], [/guardia|soldado|capit|vigía/, 'guard'], [/campesin|granjer|pastor|labrador|molinero|aldean[oa]$/, 'farm'], [/niñ[oa]/, 'child'], [/viajer|mensajer/, 'trav'], [/cazador|leñador|ermita|explorador/, 'wild']];
 export const roleKey = role => { for (const [rx, k] of ROLE_RX) if (rx.test(role || '')) return k; return 'other'; };
+export const iqTxt = q => q >= 85 ? 'previsor' : q >= 60 ? 'listo' : q >= 35 ? 'normal' : q >= 15 ? 'despistado' : 'muy simple';
+// fracción de la lección que se olvida por día: inteligencia alta nunca olvida; media casi no; baja olvida y repite el error
+const forgetRate = q => q >= 85 ? 0 : q >= 35 ? .04 : .9 - q * .025;
+const dist2 = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const inDanger = (S, b, x, y) => b.lessons.some(l => l.loc === S.scene.locId && l.s > .3 && dist2(l, { x, y }) <= l.r);
+function learnZone(S, b, x, y, s, r = 3) {
+  const near = b.lessons.find(l => l.loc === S.scene.locId && dist2(l, { x, y }) <= 4);
+  if (near) { near.s = Math.min(1, near.s + .4 + s * .3); near.times++; near.r = Math.min(6, near.r + 1); near.t = S.scene.clock; }
+  else { b.lessons.push({ loc: S.scene.locId, x, y, r, s, times: 1, t: S.scene.clock }); if (b.lessons.length > 6) b.lessons.shift(); }
+}
+const dirWord = (l, map) => { const dx = l.x / map.w - .5, dy = l.y / map.h - .5, ns = dy < -.15 ? 'norte' : dy > .15 ? 'sur' : '', ew = dx < -.15 ? 'oeste' : dx > .15 ? 'este' : ''; return (ns + ew) || 'centro'; };
 const SCHED = { smith: [7, 18], inn: [10, 24], priest: [6, 20], trader: [8, 19], guard: [6, 18], farm: [6, 16], other: [8, 17], child: [9, 15], trav: [0, 0], wild: [0, 0] };
 
 export function ensureBrain(npc) {
-  if (npc.brain) return npc.brain;
+  if (npc.brain) { const k = npc.brain; k.age ??= ageOf(npc); k.rel ??= {}; k.quirks ??= []; k.lessons ??= []; k.exp ??= { harm: 0, wins: 0 }; k.iq ??= 50; k.need.pain ??= 0; return k; }
+  const age = ageOf(npc), qs = QUIRKS.map(q => q.id).sort(() => Math.random() - .5).slice(0, 3);
   const t = { O: jit(50, 30), C: jit(50, 30), E: jit(50, 34), A: jit(52, 30), N: jit(45, 30) }, v = { greed: jit(40, 30), piety: jit(40, 30), courage: jit(50, 30), gossip: jit(55, 30) };
   const p = (npc.personality || '').toLowerCase(), rk = roleKey(npc.role); let eb = 0;
   for (const [rx, m] of TRAIT_RX) if (rx.test(p)) for (const k in m) { if (k === 'energyBias') eb += m[k]; else if (k in t) t[k] = clamp(t[k] + m[k], 3, 97); else v[k] = clamp(v[k] + m[k], 3, 97); }
   if (rk === 'guard') v.courage = clamp(v.courage + 25, 0, 100); if (rk === 'priest') v.piety = clamp(v.piety + 35, 0, 100); if (rk === 'trader') v.greed = clamp(v.greed + 25, 0, 100); if (rk === 'child') { v.courage -= 15; t.O += 15; }
   const sc = SCHED[rk] || SCHED.other; let [ws, we] = sc; if (rk === 'guard' && Math.random() < .5) { ws = 14; we = 22; }
-  const wake = rk === 'inn' ? 9 : 5.5 + Math.random() * 2, sleep = rk === 'inn' ? 25.2 : 21 + Math.random() * 2.2;
-  npc.brain = { t, v, life: { worry: pick(LIFE.worry), hobby: pick(LIFE.hobby), dream: pick(LIFE.dream), grudge: pick(LIFE.grudge), tic: pick(LIFE.tic), fav: pick(LIFE.fav) }, rk,
-    need: { energy: 70 + eb + rnd(25), hunger: 20 + rnd(40), social: 30 + rnd(40) }, mood: jit(55, 20), scared: 0, ws, we, wake, sleep: sleep % 24, lastEat: -999,
+  const old = age > 65, wake = rk === 'inn' ? 9 : (old ? 4.8 : 5.5) + Math.random() * 2, sleep = rk === 'inn' ? 25.2 : (old ? 20 : 21) + Math.random() * 2.2;
+  let iq = jit(50, 28); if (/astut|sabio|meticul|observador|curios|serena/.test(p)) iq += 16; if (/distraíd|simple|torpe|despreocup|asustadiz|revoltos/.test(p)) iq -= 18; if (rk === 'priest' || rk === 'trader') iq += 6; if (rk === 'child') iq -= 8; iq = clamp(iq, 5, 100);
+  npc.brain = { age, quirks: qs, rel: {}, iq, lessons: [], exp: { harm: 0, wins: 0 }, t, v, life: { worry: pick(LIFE.worry), hobby: pick(LIFE.hobby), dream: pick(LIFE.dream), grudge: pick(LIFE.grudge), tic: pick(LIFE.tic), fav: pick(LIFE.fav) }, rk,
+    need: { energy: 70 + eb + rnd(25), hunger: 20 + rnd(40), social: 30 + rnd(40), pain: age > 60 ? 30 + rnd(30) : age > 45 ? 10 + rnd(20) : rnd(10) }, mood: jit(55, 20), scared: 0, ws, we, wake, sleep: sleep % 24, lastEat: -999,
     act: null, anch: null, mem: [], aff: {}, fam: {}, seen: {}, said: 0, gossiped: {} };
   return npc.brain;
 }
@@ -89,16 +115,21 @@ const wet = atm => atm && /lluvia|llovizna/.test(atm.weather);
 
 function chooseAct(S, n, b, h) {
   const A = S.scene.anch, atm = S.scene.atm, c = S.scene.clock, an = b.anch || {}, cand = []; const ns = () => (Math.random() - .5) * 20;
-  const asleep = inWin(h, b.sleep, b.wake), workWin = b.we > b.ws && inWin(h, b.ws, b.we) && an.work;
+  const loc = S.world?.locations.find(l => l.id === S.scene.locId), wary = b.iq >= 80 && loc?.danger > 0;
+  const asleep = inWin(h, b.sleep - (wary ? 1.5 : 0), b.wake), workWin = b.we > b.ws && inWin(h, b.ws, b.we) && an.work;
   if (b.scared > 0 && an.home) return { k: 'flee', target: an.home.front, inside: an.home, until: c + 30 };
   if (asleep) return an.home ? { k: 'sleep', target: an.home.front, inside: an.home, until: c + 45 } : { k: 'rest', until: c + 45 };
   if (wet(atm) && an.home && b.rk !== 'guard' && b.t.C < 75) cand.push([55 + b.t.N / 5 + ns(), { k: 'shelter', target: an.home.front, inside: an.home, until: c + 60 }]);
+  const ev = eventOf(c), plz = () => pick(A.plaza?.length ? A.plaza : [{ x: 5 + rnd(20), y: 5 + rnd(8) }]);
+  if (ev && b.rk !== 'guard' && !(ev.k === 'mercado' && b.rk === 'inn')) { const sp = plz(); cand.push([ev.k === 'fiesta' ? 85 : 72 + ns(), { k: 'leisure', target: { x: sp.x, y: sp.y }, until: c + 40 + rnd(30), where: ev.where }]); }
+  if (b.need.pain > 72 && an.home && !workWin) cand.push([66 + ns(), { k: 'shelter', target: an.home.front, inside: an.home, until: c + 60 }]);
+  if (b.age > 65 && h >= 14 && h < 16.5) cand.push([58 + ns(), { k: 'rest', until: c + 50 }]);
   if (workWin) cand.push([62 + b.t.C / 5 + ns(), { k: 'work', until: c + 40 + rnd(40) }]);
-  if (b.need.hunger > 62 || (/^(7|8|13|19)$/.test(String(Math.floor(h))) && c - b.lastEat > 180)) { const tv = an.tav && b.rk !== 'inn' ? an.tav : null; cand.push([70 + ns(), tv && Math.random() < .5 ? { k: 'eat', target: tv.front, until: c + 30, where: 'en la posada' } : an.home ? { k: 'eat', target: an.home.front, inside: an.home, until: c + 30, where: 'en casa' } : { k: 'eat', until: c + 20 }]); }
-  const others = S.scene.tokens.filter(t => t.kind === 'npc' && t.nid !== n.id && !t.inside);
-  if (b.need.social > 55 && others.length) cand.push([40 + b.t.E / 3 + (b.v.gossip - 50) / 5 + ns(), { k: 'social', until: c + 25, with: pick(others).nid }]);
+  if (b.need.hunger > (b.rk === 'child' ? 42 : 62) || (/^(7|8|13|19)$/.test(String(Math.floor(h))) && c - b.lastEat > 180)) { const tv = an.tav && b.rk !== 'inn' ? an.tav : null; cand.push([70 + ns(), tv && Math.random() < .5 ? { k: 'eat', target: tv.front, until: c + 30, where: 'en la posada' } : an.home ? { k: 'eat', target: an.home.front, inside: an.home, until: c + 30, where: 'en casa' } : { k: 'eat', until: c + 20 }]); }
+  const others = S.scene.tokens.filter(t => t.kind === 'npc' && t.nid !== n.id && !t.inside).filter(t => { const r = (b.rel[t.nid] ??= rnd(60) - 15); return r > -15 || Math.random() < .3; });
+  if (b.need.social > 55 && others.length) { const wts = others.map(t => 1 + Math.max(0, b.rel[t.nid]) / 15); let x = Math.random() * wts.reduce((s, v) => s + v, 0), pk = others[0]; for (let i = 0; i < others.length; i++) { x -= wts[i]; if (x <= 0) { pk = others[i]; break; } } cand.push([40 + b.t.E / 3 + (b.v.gossip - 50) / 5 + ns(), { k: 'social', until: c + 25, with: pk.nid }]); }
   if (inWin(h, 18, 22.5)) { const spot = (b.rk !== 'inn' && an.tav && Math.random() < .4 + b.t.E / 250) ? an.tav.front : pick(A.plaza?.length ? A.plaza : [{ x: 5 + rnd(20), y: 5 + rnd(8) }]); cand.push([46 + b.t.E / 6 + ns(), { k: 'leisure', target: { x: spot.x, y: spot.y }, until: c + 35 + rnd(30), where: an.tav && spot === an.tav.front ? 'en la posada' : 'en la plaza' }]); }
-  cand.push([workWin ? 24 + ns() : 44 + ns(), { k: 'wander', until: c + 15 + rnd(20) }]);
+  cand.push([workWin ? 24 + ns() : 44 + ns(), { k: 'wander', until: c + (b.rk === 'child' ? 8 : 15) + rnd(20) }]);
   cand.sort((a, z) => z[0] - a[0]); return cand[0][1];
 }
 function resolveTarget(S, t, b, a) {
@@ -132,8 +163,13 @@ export function witness(S, kind, pid) {
   const ns = S.scene.npcsHere || [], toks = S.scene.tokens, pcs = toks.filter(t => t.kind === 'pc'); if (!ns.length) return;
   for (const n of ns) { const b = ensureBrain(n), t = toks.find(x => x.nid === n.id); if (!t || b.act?.k === 'sleep') continue;
     const who = pcs.map(p => p.pid).filter(Boolean);
+    if (kind === 'combat') { const foes = toks.filter(x => x.kind === 'monster' && !x.dead), cen = foes.length ? { x: Math.round(foes.reduce((s, f) => s + f.x, 0) / foes.length), y: Math.round(foes.reduce((s, f) => s + f.y, 0) / foes.length) } : { x: t.x, y: t.y }, d = dist2(t, cen);
+      if (b.iq >= 85) learnZone(S, b, cen.x, cen.y, 1, 4); else if (d <= 6) { learnZone(S, b, cen.x, cen.y, b.iq >= 35 ? 1 : .6, 3); b.exp.harm++; b.t.N = clamp(b.t.N + 4, 0, 100); b.v.courage = clamp(b.v.courage - 3, 0, 100); }
+      if (b.iq >= 85 && b.rk !== 'guard') { b.mood = clamp(b.mood - 5, 0, 100); b.act = { k: 'shelter', target: b.anch?.home?.front || { x: t.x, y: t.y }, inside: b.anch?.home, until: S.scene.clock + 50, path: null }; say(t, pick(['Esto pinta mal: me refugio.', 'Lo vi venir. A cubierto.', '*se retira con calma*']), 4); continue; }
+      if (b.iq < 35) { b.scared = 70; b.act = { k: 'flee', target: { x: clamp(t.x + rnd(9) - 4, 1, 28), y: clamp(t.y + rnd(7) - 3, 1, 16) }, until: S.scene.clock + 30, path: null }; say(t, pick(['¡Aaah! ¿Qué pasa?', '¡Corred!', '*corre sin rumbo*']), 4); continue; }
+    }
     if (kind === 'combat') { const bold = b.v.courage + (b.rk === 'guard' ? 20 : 0); who.forEach(pid => remember(S, n, { k: 'violencia', pid, who: S.players[pid]?.char.name, v: -5 })); addRep(S, who[0], -2); if (bold < 55 || b.t.N > 70) { b.scared = 60; b.mood = clamp(b.mood - 25, 0, 100); b.act = null; say(t, pick(['¡Una pelea! ¡Al suelo!', '¡Auxilio!', '*se esconde*', '¡Ay, madre mía!']), 4); } else { b.mood = clamp(b.mood - 10, 0, 100); say(t, pick(['¡Eh, aquí no!', '*aprieta los puños*', '¡Basta ya!']), 4); } }
-    if (kind === 'victory') { who.forEach(pid => remember(S, n, { k: 'ayudó', pid, who: S.players[pid]?.char.name, v: 8 })); b.scared = 0; b.mood = clamp(b.mood + 15, 0, 100); b.act = null; say(t, pick(['¡Gracias a los dioses!', '¡Habéis salvado el pueblo!', '*suspira aliviado*']), 4); if (n === ns[0]) addRep(S, who[0], 6); }
+    if (kind === 'victory') { b.exp.wins++; b.v.courage = clamp(b.v.courage + 3, 0, 100); who.forEach(pid => remember(S, n, { k: 'ayudó', pid, who: S.players[pid]?.char.name, v: 8 })); b.scared = 0; b.mood = clamp(b.mood + 15, 0, 100); b.act = null; say(t, pick(['¡Gracias a los dioses!', '¡Habéis salvado el pueblo!', '*suspira aliviado*']), 4); if (n === ns[0]) addRep(S, who[0], 6); }
   }
 }
 function say(t, text, ticks = 3) { t.say = text; t.sayT = ticks; }
@@ -143,12 +179,17 @@ export function tick(S, canStep, occupied) {
   const map = S.scene.map; if (!map || S.combat?.active) return false; const toks = S.scene.tokens.filter(t => t.kind === 'npc'); if (!toks.length) return false;
   S.scene.clock = (S.scene.clock ?? BASE_H[S.scene.atm?.time || 'mañana'] * 60) + DT; const c = S.scene.clock, h = hourOf(c); if (S.scene.atm) S.scene.atm.time = timeName(h);
   const pcs = S.scene.tokens.filter(t => t.kind === 'pc' && t.pid); let changed = true;
+  const evn = eventOf(c); if (evn && S.scene.evKey !== evn.key) { S.scene.evKey = evn.key; S.scene.news = evn.msg; }
   for (const t of toks) { t.sayT > 0 && !--t.sayT && delete t.say; }
   for (const t of toks) {
     const n = S.scene.npcsHere.find(o => o.id === t.nid); if (!n) continue; const b = ensureBrain(n), asleep = b.act?.k === 'sleep' && t.inside;
     // necesidades
     b.need.hunger = clamp(b.need.hunger + DT * .09, 0, 100); b.need.social = clamp(b.need.social + DT * (.05 + b.t.E / 2200), 0, 100); b.need.energy = clamp(b.need.energy + (asleep ? DT * .35 : -DT * .06), 0, 100); b.scared = Math.max(0, b.scared - DT);
-    b.mood = clamp(b.mood + (50 - b.mood) * .01 + (b.need.hunger > 80 ? -.4 : 0) + (b.need.energy < 20 ? -.4 : 0), 0, 100);
+    for (const l of b.lessons) l.s -= forgetRate(b.iq) * DT / 1440 / Math.max(1, l.times); b.lessons = b.lessons.filter(l => l.s > 0);
+    b.need.pain = clamp(b.need.pain + (wet(S.scene.atm) ? DT * .06 : -DT * .02) + (b.age > 60 ? DT * .004 : 0), b.age > 60 ? 25 : 0, 100);
+    for (const k in b.aff) if (Math.abs(b.aff[k]) <= 40) b.aff[k] *= 1 - .04 * DT / 1440;
+    if (!t.inside && !asleep && !t.say) for (const qid of b.quirks) { const q = QUIRKS.find(x => x.id === qid); if (q && Math.random() < q.p * DT / 4 * .6 && (!q.cond || q.cond(b))) { say(t, pick(q.say), 3); break; } }
+    b.mood = clamp(b.mood + (50 - b.mood) * .01 - (b.need.pain > 70 ? .3 : 0) + (b.need.hunger > 80 ? -.4 : 0) + (b.need.energy < 20 ? -.4 : 0), 0, 100);
     // percepción de forasteros
     if (!t.inside && !asleep) for (const p of pcs) { if (Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) > 3) continue; const key = p.pid; if (c - (b.seen[key] || -999) < 90) continue; b.seen[key] = c; react(S, n, b, t, p); }
     // ¿actividad nueva?
@@ -158,9 +199,10 @@ export function tick(S, canStep, occupied) {
       if (b.act.k === 'eat') b.need.hunger = Math.max(0, b.need.hunger - 0); if (b.act.k === 'social') b.act.chat = 0;
     }
     const a = b.act; if (t.inside) continue;
-    if (a.k === 'sleep' || a.k === 'flee' || a.k === 'shelter' || (a.k === 'eat' && a.inside)) { if (a.inside && !a.path) a.path = bfs(map, t, a.target, canStep); }
-    if (!a.path && !a.stay) { const tg = resolveTarget(S, t, b, a); a.path = tg ? bfs(map, t, tg, canStep) : null; a.goal = tg; if (!a.path) a.stay = true; }
-    if (a.path?.length) { const nx = a.path[0]; if (canStep(nx.x, nx.y) && !occupied(nx.x, nx.y, t.id)) { t.x = nx.x; t.y = nx.y; a.path.shift(); a.stuck = 0; } else if (++a.stuck > 3) { a.path = null; a.stuck = 0; } }
+    const ok = inDanger(S, b, t.x, t.y) ? canStep : (x, y) => canStep(x, y) && !inDanger(S, b, x, y);
+    if (a.k === 'sleep' || a.k === 'flee' || a.k === 'shelter' || (a.k === 'eat' && a.inside)) { if (a.inside && !a.path) a.path = bfs(map, t, a.target, ok); }
+    if (!a.path && !a.stay) { let tg = resolveTarget(S, t, b, a); if (tg && inDanger(S, b, tg.x, tg.y)) { tg = null; a.until = c; } a.path = tg ? bfs(map, t, tg, ok) : null; a.goal = tg; if (!a.path) a.stay = true; }
+    if (a.path?.length) { const nx = a.path[0]; if (ok(nx.x, nx.y) && !occupied(nx.x, nx.y, t.id)) { t.x = nx.x; t.y = nx.y; a.path.shift(); a.stuck = 0; } else if (++a.stuck > 3) { a.path = null; a.stuck = 0; } }
     else if (a.path && !a.path.length) arrive(S, n, b, t, a, c);
     else if (a.stay && a.k !== 'work') { if (Math.random() < .3) a.until = c; }
     // murmullos de oficio
@@ -178,11 +220,12 @@ function arrive(S, n, b, t, a, c) {
 function converse(S, n, b, t, a) {
   const o = S.scene.npcsHere.find(x => x.id === a.with), ot = S.scene.tokens.find(x => x.nid === a.with); a.chat = (a.chat || 0) + 1;
   if (!o || !ot || Math.abs(ot.x - t.x) + Math.abs(ot.y - t.y) > 2) { a.path = null; if (a.chat > 4) a.until = 0; return; }
-  const ob = ensureBrain(o); b.need.social = Math.max(0, b.need.social - 25); ob.need.social = Math.max(0, ob.need.social - 25);
+  const ob = ensureBrain(o); b.rel[o.id] = clamp((b.rel[o.id] ?? 0) + 3, -60, 60); ob.rel[n.id] = clamp((ob.rel[n.id] ?? 0) + 3, -60, 60); b.need.social = Math.max(0, b.need.social - 25); ob.need.social = Math.max(0, ob.need.social - 25);
   const L = [`¿Has oído que ${b.life.worry ? 'lo de ' + b.life.worry : 'algo raro pasa'}?`, `Hoy ${weatherWord(S)}, ¿eh?`, `Ando pensando en ${b.life.dream}.`, `${o.name}, ¿y tu ${pick(['familia', 'trabajo', 'huerto'])}?`, `*cuchichea*`];
   say(t, pick(L), 3); if (Math.random() < .5) say(ot, pick(['Ya ves…', '¡Ja! Qué me dices.', 'Mmm, no me extraña.', '*asiente*']), 3);
   // chisme: pasan lo que saben de los forasteros
   if (Math.random() < .35 + b.v.gossip / 250) { const gs = b.mem.filter(m => m.pid && !m.src && Math.abs(m.v) >= 4)[0]; if (gs && !ob.gossiped[n.id + gs.k + gs.pid]) { ob.gossiped[n.id + gs.k + gs.pid] = 1; remember(S, o, { k: gs.k, pid: gs.pid, who: gs.who, v: Math.round(gs.v * .6), src: `oído a ${n.name}` }); say(ot, pick(['¿En serio? Habrá que andarse con ojo.', '¿De verdad? Vaya.', 'Eso dicen también por la herrería.']), 3); } }
+  const les = b.lessons.find(l => l.s > .6 && l.loc === S.scene.locId); if (les && b.iq >= 50 && ob.iq >= 35 && !ob.lessons.some(l => l.loc === les.loc && dist2(l, les) <= 3)) { learnZone(S, ob, les.x, les.y, .7, les.r); say(ot, pick(['Gracias por avisar, no iré por allí.', '¿Ahí? Tomo nota.']), 3); }
   if (a.chat >= 3) a.until = 0;
 }
 const weatherWord = S => ({ despejado: 'está despejado', soleado: 'hace un sol de justicia', nublado: 'está feo el cielo', llovizna: 'cae una llovizna', lluvia: 'llueve a cántaros', niebla: 'hay una niebla espesa', viento: 'sopla un viento de perros' }[S.scene.atm?.weather] || 'hace un día cualquiera');
@@ -196,14 +239,14 @@ function react(S, n, b, t, p) {
 }
 
 /* ---------- estado para la interfaz y para la IA ---------- */
-export function activityText(S, n) { const b = n.brain; if (!b) return ''; const a = b.act; if (!a) return 'quieto'; if (a.k === 'work') return WORK_TXT[b.rk] || WORK_TXT.other; return (ACT_TXT[a.k] || a.k) + (a.where ? ' ' + a.where : ''); }
+export function activityText(S, n) { const b = n.brain; if (!b) return ''; const a = b.act; if (!a) return 'quieto'; if (a.k === 'work') return WORK_TXT[b.rk] || WORK_TXT.other; if (b.rk === 'child' && a.k === 'wander') return 'jugando'; if (a.k === 'rest' && b.age > 65) return 'echando una siesta'; return (ACT_TXT[a.k] || a.k) + (a.where ? ' ' + a.where : ''); }
 export const moodEmoji = m => m < 20 ? '😠' : m < 40 ? '😟' : m < 62 ? '🙂' : m < 82 ? '😊' : '😄';
 const needTxt = b => [b.need.energy < 25 && 'agotado', b.need.hunger > 75 && 'con hambre', b.need.social > 80 && 'con ganas de hablar'].filter(Boolean).join(', ');
 export function stateForAI(S, n, pid) {
   const b = ensureBrain(n), pl = S.players[pid], pr = pl ? profile(pl.char, n) : null, d = pr ? disposition(S, n, pid, pr) : 0, h = hourOf(S.scene.clock ?? 600);
   const T = b.t, hi = (v, a, z) => v > 65 ? a : v < 35 ? z : null, tr = [hi(T.E, 'extrovertido', 'reservado'), hi(T.A, 'cordial', 'seco'), hi(T.O, 'curioso', 'tradicional'), hi(T.C, 'metódico', 'despreocupado'), hi(T.N, 'nervioso', 'sereno'), hi(b.v.courage, 'valiente', 'miedoso'), hi(b.v.greed, 'codicioso', null), hi(b.v.piety, 'devoto', null)].filter(Boolean).join(', ');
   const mem = b.mem.filter(m => m.pid === pid && m.k !== 'vio').slice(0, 4).map(m => `${m.k}${m.src ? ' (' + m.src + ')' : ''}`).join('; ');
-  return `\nESTADO INTERNO (números → conducta; nunca los menciones):\n- Hora ${clockTxt(S.scene.clock ?? 600)} (${timeName(h)}), clima: ${S.scene.atm?.weather || 'despejado'}. Estás ${activityText(S, n)}. Ánimo ${Math.round(b.mood)}/100${needTxt(b) ? ', ' + needTxt(b) : ''}.\n- Carácter: ${tr || 'equilibrado'}. Preocupación: ${b.life.worry}. Afición: ${b.life.hobby}. Sueño: ${b.life.dream}. Rencor: ${b.life.grudge}. Tic: ${b.life.tic}.\n- Disposición hacia este forastero: ${d} (${stanceOf(d)}); lo conoces de ${b.fam[pid] || 0} encuentros${mem ? '. Recuerdas: ' + mem : ''}${pr?.threat > 5 ? '. Te intimida su aspecto' : ''}.\n- Sé humano e imperfecto: puedes desviarte del tema, dudar, interrumpirte, recordar algo a medias o estar distraído según tu ánimo. No seas siempre útil ni siempre amable.`;
+  return `\nESTADO INTERNO (números → conducta; nunca los menciones):\n- Hora ${clockTxt(S.scene.clock ?? 600)} (${timeName(h)}), clima: ${S.scene.atm?.weather || 'despejado'}. Estás ${activityText(S, n)}. Inteligencia ${b.iq}/100 (${iqTxt(b.iq)}): ${b.iq >= 85 ? 'detectas el peligro antes de caer en él' : b.iq >= 35 ? 'aprendes de lo que te pasa y no repites el error' : 'se te olvidan las lecciones y puedes repetir errores'}${b.lessons.filter(l => l.s > .3).length ? '; has aprendido a evitar zonas peligrosas' : ''}. Ánimo ${Math.round(b.mood)}/100${needTxt(b) ? ', ' + needTxt(b) : ''}.\n- Carácter: ${tr || 'equilibrado'}. Preocupación: ${b.life.worry}. Afición: ${b.life.hobby}. Sueño: ${b.life.dream}. Rencor: ${b.life.grudge}. Tic: ${b.life.tic}.\n- Disposición hacia este forastero: ${d} (${stanceOf(d)}); lo conoces de ${b.fam[pid] || 0} encuentros${mem ? '. Recuerdas: ' + mem : ''}${pr?.threat > 5 ? '. Te intimida su aspecto' : ''}.\n- Sé humano e imperfecto: puedes desviarte del tema, dudar, interrumpirte, recordar algo a medias o estar distraído según tu ánimo. No seas siempre útil ni siempre amable.`;
 }
 
 /* ---------- habla sin IA ---------- */
@@ -235,9 +278,10 @@ export function reply(S, n, pid, text, outcome) {
     case 'quien': const po = pick(others.length ? others : [n]); body = others.length ? `Aquí vive de todo. ${po.name}, ${po.role}, es de los que más conviene conocer. ${b.life.grudge ? 'En cambio, con ' + b.life.grudge + ', mejor no te metas.' : ''}` : 'Poca gente, por aquí. Nos conocemos todos.'; break;
     case 'trabajo': body = b.rk === 'smith' ? `Herraduras, hoces, espadas si hay metal. ${pr.threat > 3 ? 'Veo que sabes lo que es una buena hoja.' : 'Todo bien afilado.'}` : b.rk === 'inn' ? 'Cama caliente, estofado y cerveza. Y los chismes, de regalo.' : b.rk === 'trader' ? `Tengo de todo, y a buen precio${b.v.greed > 60 ? ' (para mí)' : ''}. ¿Qué buscas?` : b.rk === 'priest' ? 'Atiendo el santuario, bendigo cosechas y cuido a los enfermos.' : b.rk === 'guard' ? 'Mantener la paz. Y que ningún forastero cause problemas.' : b.rk === 'farm' ? 'La tierra no se trabaja sola, y este año va mal.' : `Me dedico a lo mío: ${n.role}. No da para ricos, pero vamos tirando.`; break;
     case 'camino': body = nt ? `${nt.name} queda ${Math.abs(nt.x - (loc?.x || 0)) > Math.abs(nt.y - (loc?.y || 0)) ? (nt.x > loc.x ? 'al este' : 'al oeste') : (nt.y > loc.y ? 'al sur' : 'al norte')}, siguiendo el camino. ${h > 19 || h < 6 ? 'Pero no viajes de noche.' : 'Sigue el sendero principal.'}` : 'Sigue el sendero principal y no te apartes.'; break;
-    case 'peligro': body = loc?.danger > 0 ? `Sí, hay algo cerca. ${b.t.N > 55 ? '¡Y me tiene sin dormir!' : 'Ten cuidado.'}` : `Por aquí ${b.v.courage > 55 ? 'no pasa nada que no pueda manejarse' : 'se oyen cosas, pero nada confirmado'}.`; break;
+    case 'peligro': { const les = b.lessons.find(l => l.s > .3 && l.loc === S.scene.locId); if (les) { body = b.iq >= 35 ? `Sí… desde lo del otro día no paso por el ${dirWord(les, S.scene.map)}. Yo en tu lugar tampoco.` : `¿Por el ${dirWord(les, S.scene.map)}? Hmm… creo que pasó algo ahí… no me acuerdo bien.`; break; } if (b.iq >= 85 && loc?.danger > 0) { body = 'Hay señales: huellas, silencios en el bosque, animales que huyen. Algo acecha cerca; yo evito salir de noche.'; break; } }
+    body = loc?.danger > 0 ? `Sí, hay algo cerca. ${b.t.N > 55 ? '¡Y me tiene sin dormir!' : 'Ten cuidado.'}` : `Por aquí ${b.v.courage > 55 ? 'no pasa nada que no pueda manejarse' : 'se oyen cosas, pero nada confirmado'}.`; break;
     case 'persona': body = mood > 62 ? `Pues de maravilla, la verdad. ${b.life.hobby ? 'Me dedico a ' + b.life.hobby + ' cuando puedo.' : ''}` : mood < 38 ? `Regular… me tiene dando vueltas ${b.life.worry}.` : `Tirando. Ando pensando en ${b.life.dream}.`; break;
-    case 'secreto': body = stance === 'amistoso' || stance === 'afectuoso' ? (b.t.A > 55 && Math.random() < .35 ? `*baja la voz* …No se lo digas a nadie: ${n.secret}.` : '*duda* Hay cosas que prefiero no contar, todavía.') : '*se pone tenso* No sé de qué hablas.'; break;
+    case 'secreto': { const trust = d + (b.fam[pid] || 0) * 3 + (b.t.A - 50) / 4 - (b.v.courage < 35 ? 8 : 0); body = trust >= 50 ? `*baja la voz* …No se lo digas a nadie: ${n.secret}.` : trust >= 22 ? `*duda* Hay cosas… ${pick(['de dinero', 'de familia', 'que vi una noche'])}. Todavía no me fío lo bastante para contarlas.` : '*se pone tenso* No sé de qué hablas.'; break; }
     case 'tiempo': body = `${weatherWord(S)[0].toUpperCase() + weatherWord(S).slice(1)}, ${timeName(h) === 'noche' ? 'y de noche es peor' : 'sí'}. ${wet(S.scene.atm) ? 'Con esta lluvia mejor estar bajo techo.' : ''}`; break;
     default: body = b.rk === 'inn' && h > 18 ? pick(['¿Una cerveza? Hoy hay estofado.', 'Siéntate, que se enfría el guiso.']) : pick(['*te mira con atención* Interesante… sigue.', `Eso es asunto serio. ¿Para qué lo quieres saber?`, `No sé si debería hablar de eso.`, `Hmm. Pregúntame otra cosa.`]);
   }
@@ -250,8 +294,11 @@ export function reply(S, n, pid, text, outcome) {
   else if (r < .16 && (b.t.N > 50 || tired)) extra += ' …Perdona, ¿de qué hablábamos?'; else if (r < .22 && hungry) extra += ' *le ruge el estómago*';
   if (tired && Math.random() < .5) open = '*bosteza* ' + open;
   if (busy && topic !== 'hola') extra += ` (sigue ${activityText(S, n)} mientras habla)`;
-  if (pr.appeal >= 2 && Math.random() < .15 && pr.reason) extra += ` *se fija en ${pr.reason}*`; else if (pr.appeal <= -2 && Math.random() < .15 && pr.reason) extra += ` *mira con recelo ${pr.reason}*`;
-  return `${open} ${body}${extra}${tic}`.replace(/\s+/g, ' ').trim();
+  if (pr.appeal >= 2 && Math.random() < .15 && pr.reason) extra += ` *se fija en ${pr.reason}*`; else if (pr.appeal <= -2 && Math.random() < .15 && pr.reason) extra += ' *te mira de reojo*';
+  if (b.age < 13) { open = pick(['¡Hola!', '¡Mira, mira!', '*te mira con ojos muy abiertos*']); extra += ' ' + pick(['¿Y eso qué es?', '¿Por qué?', '¿Me dejas tocar tu espada?', '¿Eres un héroe de verdad?']); }
+  else if (b.age > 70 && Math.random() < .25) open = '*acerca la oreja* ¿Cómo dices? ' + open;
+  if (b.age > 65 && Math.random() < .12) extra += ' …¿Qué te estaba contando?';
+  return `${b.age < 13 ? '' : ''}${open} ${body}${extra}${b.age < 13 ? '' : tic}`.replace(/\s+/g, ' ').trim();
 }
 
 // Coloca a cada vecino donde "estaría" a esta hora (durmiendo en casa, trabajando en su puesto…).

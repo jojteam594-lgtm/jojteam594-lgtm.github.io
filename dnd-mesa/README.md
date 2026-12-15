@@ -72,3 +72,7 @@ Usa únicamente contenido del SRD 5.1 de Wizards of the Coast (CC-BY-4.0). No in
 - **Aldeas y ciudades**: calle principal, plaza con pozo y puestos, casas con tejados de colores y rótulos (Posada, Herrería, Santuario…), campos de cultivo con vallas.
 - **Hora y clima** aleatorios (amanecer…noche; lluvia, niebla, nubes) con tinte visual y descripción narrada de la escena.
 - **Aldeanos generados por el diseñador de personajes**: 7–13 por aldea/ciudad, con oficio, personalidad, rumores y secretos. Un motor de aspecto único elige entre muchas combinaciones (56 peinados, 23 formas de ojos, 26 bocas, tamaño/inclinación/separación de ojos, colores naturales…) la que más se diferencia de todas las ya usadas, así que ninguno se parece a otro. Pasean por el mapa y se les puede tocar para hablar.
+
+- **Inteligencia y aprendizaje**: cada NPC tiene un `iq`. Con 85+ detecta el peligro sin caer en él (se refugia antes y avisa); con 35-84 aprende de lo que le pasa y no repite el error; por debajo de 35 olvida la lección y puede volver a caer. Sus miedos y rasgos evolucionan con lo vivido (un susto sube su nerviosismo; una victoria, su valentía).
+- **Edad, dolor y manías**: ancianos y niños se comportan distinto (siestas, olvidos, preguntas), el dolor sube con la lluvia y cada NPC tiene 3 manías. Hay mercado el miércoles y fiesta el sábado.
+- Conclusiones de la "semana en la vida de un NPC" en `docs/npc-semana.md`.
