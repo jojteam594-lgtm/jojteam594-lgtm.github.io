@@ -2,7 +2,7 @@ import { ABILITIES, SKILLS, RACES, CLASSES, SPELLS, MONSTERS, WEAPONS, ARMOR, SR
 import { mod, fmt, rnd, pick, rollDice, buildCharacter, bodyStats, skillBonus, saveBonus, obstacleCheck, pointCost, pointsSpent, randomBody, weaponAttack, spellStats, dist, clamp } from './rules.js';
 import { PROVIDERS, ROLES, loadConfig, saveConfig, roleOn, callLLM } from './ai.js';
 import { Game } from './game.js';
-import { dayName, iqTxt, activityText, moodEmoji, disposition, stanceOf, profile, clockTxt, ensureBrain } from './brain.js';
+import { labelOf, dayName, iqTxt, activityText, moodEmoji, disposition, stanceOf, profile, clockTxt, ensureBrain } from './brain.js';
 import { drawExtra, drawLabels, drawAtmosphere } from './maprender.js';
 import { Net, LocalNet } from './net.js';
 import { OPT, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, LIP_COLORS, BOOT_COLORS, PRESETS, defaultLook, randomLook, describeLook, impression, socialBonus, ensureLook, npcChar } from './looks.js';
@@ -274,7 +274,7 @@ function updNpcStat() {
   const S = A.state, me = S.players[A.pid]; $('#clk') && ($('#clk').textContent = '🕒 ' + dayName(S.scene.clock ?? 600) + ' ' + clockTxt(S.scene.clock ?? 600) + ' · ' + (S.scene.atm?.time || '') + ' · ' + (S.scene.atm?.weather || ''));
   document.querySelectorAll('[data-nstat]').forEach(el => { const n = S.scene.npcsHere.find(x => x.id === el.dataset.nstat); if (!n) return; const b = n.brain; if (!b) { el.textContent = ''; return; }
     const pr = me ? profile(me.char, n) : null, d = pr ? disposition(S, n, A.pid, pr) : 0, mem = b.mem.filter(m => m.pid === A.pid && m.k !== 'vio').slice(0, 3);
-    el.innerHTML = `${moodEmoji(b.mood)} ${esc(activityText(S, n))} · <span class="muted">IQ ${b.iq} (${iqTxt(b.iq)})${b.lessons.filter(l => l.s > .3).length ? ' · 📚 ' + b.lessons.filter(l => l.s > .3).length + ' lección(es)' : ''}</span>${b.scared > 0 ? ' · 😨' : ''}<br><span class="muted">Afinidad contigo: <b>${d > 0 ? '+' : ''}${d}</b> (${stanceOf(d)}) · te vio ${b.fam[A.pid] || 0}×${mem.length ? '<br>Recuerda: ' + mem.map(m => esc(m.k) + (m.src ? ' <i>(rumor)</i>' : '')).join(', ') : ''}</span>`; });
+    const em = labelOf(b); el.innerHTML = `${em.emoji} <b>${esc(em.text)}</b> · ${esc(activityText(S, n))} · <span class="muted">IQ ${b.iq} (${iqTxt(b.iq)})${b.lessons.filter(l => l.s > .3).length ? ' · 📚 ' + b.lessons.filter(l => l.s > .3).length + ' lección(es)' : ''}</span>${b.scared > 0 ? ' · 😨' : ''}${b.th?.length ? '<br><span class="muted">Por qué: ' + b.th.slice(0, 2).map(t => esc(t.why)).join('; ') + '</span>' : ''}<br><span class="muted">Afinidad contigo: <b>${d > 0 ? '+' : ''}${d}</b> (${stanceOf(d)}) · te vio ${b.fam[A.pid] || 0}×${mem.length ? '<br>Recuerda: ' + mem.map(m => esc(m.k) + (m.src ? ' <i>(rumor)</i>' : '')).join(', ') : ''}</span>`; });
 }
 function bindNPC() {
   const S = A.state; document.querySelectorAll('[data-nspr]').forEach(cv => { const n = S.scene.npcsHere.find(x => x.id === cv.dataset.nspr); if (n?.app) drawSpr(cv, npcChar(n), 2); });
