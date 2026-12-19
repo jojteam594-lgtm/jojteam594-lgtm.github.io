@@ -1,0 +1,37 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Modelos base del cuerpo</title>
+<style>
+body{margin:0;background:#1b1826;color:#e8e2f4;font:14px system-ui,sans-serif;padding:18px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px;color:#f0c870}
+.row{display:flex;flex-wrap:nowrap;width:max-content;gap:6px;align-items:flex-end;background:#26223a;border-radius:10px;padding:10px 6px 6px}
+.c{display:flex;flex-direction:column;align-items:center;font-size:12px;text-align:center}
+.c b{color:#f0c870;font-size:13px;margin-top:4px}.c i{color:#9ec8ff;font-style:normal;font-size:11px;line-height:1.35;max-width:150px}
+canvas{image-rendering:pixelated;background:linear-gradient(#34305a,#26223a)}
+table{border-collapse:collapse;font-size:12px;margin-top:6px}td,th{border:1px solid #3a3558;padding:3px 7px;text-align:center}th{background:#2d2848}
+.p{color:#7fe29a}.n{color:#ff8a8a}.w{max-width:330px;text-align:left;color:#b9b2d0}
+</style></head><body><div id="o"></div>
+<script type="module">
+import { renderBody, BUILDS, HEIGHTS, bodyEffects, PX_PER_CM } from './js/body.js';
+import { toCanvas } from './js/gfx.js';
+const q = new URLSearchParams(location.search), SC = +(q.get('s') || 3), o = document.getElementById('o');
+const fig = (sex, cm, build, sc) => { const cv = toCanvas(renderBody({ sex, cm, build })); const c2 = document.createElement('canvas'); c2.width = 80 * sc; c2.height = 240 * sc; const x = c2.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(cv, 40, 0, 80, 240, 0, 0, 80 * sc, 240 * sc); return c2; };
+const fmt = v => v > 0 ? `<span class=p>+${v}</span>` : v < 0 ? `<span class=n>${v}</span>` : '·';
+let html = '<h1>Modelo base del cuerpo — sin ropa ni pelo (maniquí)</h1>';
+o.innerHTML = html;
+for (const sex of ['m', 'f']) {
+  const T = document.createElement('div'); T.innerHTML = `<h2>${sex === 'm' ? 'HOMBRE' : 'MUJER'} — 7 complexiones a 172 cm</h2>`; o.append(T);
+  const r = document.createElement('div'); r.className = 'row';
+  for (const b of BUILDS) { const d = document.createElement('div'); d.className = 'c'; d.append(fig(sex, 172, b.id, SC)); const e = bodyEffects(b.id, 'medio'); d.insertAdjacentHTML('beforeend', `<b>${b.n}</b>`); r.append(d); }
+  o.append(r);
+  const T2 = document.createElement('div'); T2.innerHTML = `<h2>${sex === 'm' ? 'HOMBRE' : 'MUJER'} — 4 alturas (complexión normal) y extremos</h2>`; o.append(T2);
+  const r2 = document.createElement('div'); r2.className = 'row';
+  for (const bid of ['normal', 'musculoso', 'obeso']) for (const h of HEIGHTS) { const d = document.createElement('div'); d.className = 'c'; d.append(fig(sex, h.cm, bid, 1.5)); d.insertAdjacentHTML('beforeend', `<b>${h.n}</b><span>${h.cm} cm</span>`); r2.append(d); if (h === HEIGHTS[3] && bid !== 'obeso') r2.insertAdjacentHTML('beforeend', '<div style="width:18px"></div>'); }
+  o.append(r2);
+}
+let t = '<h2>Efectos en el juego (igual para hombre y mujer)</h2><table><tr><th>Complexión</th><th>Carga</th><th>Sigilo</th><th>Acrobacias</th><th>Atletismo</th><th>Intimidar</th><th>Encanto*</th><th>Velocidad</th><th>Huecos</th><th>Notas</th></tr>';
+for (const b of BUILDS) { const e = bodyEffects(b.id, 'medio'); t += `<tr><td><b>${b.n}</b></td><td>×${e.carry}</td><td>${fmt(e.stealth)}</td><td>${fmt(e.acrobatics)}</td><td>${fmt(e.athletics)}</td><td>${fmt(e.intimidation)}</td><td>${fmt(e.charm)}</td><td>${e.speed ? `<span class=n>${e.speed} pies</span>` : '·'}</td><td>${fmt(e.gap)}</td><td class=w>${e.notes.join(' · ')}</td></tr>`; }
+t += '</table><table><tr><th>Altura</th><th>Carga</th><th>Sigilo</th><th>Atletismo</th><th>Intimidar</th><th>Alcance</th><th>Huecos</th><th>Notas</th></tr>';
+for (const h of HEIGHTS) { const e = bodyEffects('normal', h.id); t += `<tr><td><b>${h.n} (${h.cm} cm)</b></td><td>×${e.carry}</td><td>${fmt(e.stealth)}</td><td>${fmt(e.athletics)}</td><td>${fmt(e.intimidation)}</td><td>${fmt(e.reach)}</td><td>${fmt(e.gap)}</td><td class=w>${h.fx.note}</td></tr>`; }
+t += '</table><p style="color:#9a93b8;font-size:12px;max-width:900px">* Encanto = modificador al trato con NPC que valoran el físico (usa el sistema de impresión del cerebro NPC). Los efectos se suman: p. ej. Musculoso + Muy alto = Intimidar +3, Sigilo −2, Carga ×1.43. Huecos = ajuste a pasar por pasos estrechos (±1 ≈ ±2 cm). Solo se usan palancas que D&D 5e ya tiene; las puntuaciones de característica no cambian.</p>';
+o.insertAdjacentHTML('beforeend', t);
+window.__done = true;
+</script></body></html>

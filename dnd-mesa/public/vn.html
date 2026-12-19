@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#2b2a38;display:flex;gap:30px;padding:16px;align-items:flex-start">
+<div id=o></div><script type=module>
+import { renderGirl, VW, VH } from './js/vn.js'; import { toCanvas } from './js/gfx.js';
+const sc = 4, cv = toCanvas(renderGirl()), c = document.createElement('canvas'); c.width = VW * sc; c.height = VH * sc; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(cv, 0, 0, VW * sc, VH * sc); c.style.cssText = 'background:#34323f'; document.getElementById('o').append(c); window.__done = true;
+</script>
