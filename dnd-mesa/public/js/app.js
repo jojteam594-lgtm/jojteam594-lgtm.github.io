@@ -9,6 +9,7 @@ import { OPT, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, LIP_COLORS, BOO
 import { publicBible } from './bible.js';
 import { spriteFor, drawPortrait, SW, SH } from './sprite.js';
 import { tokenCanvas, drawToken, pcScale, monScale } from './tokens.js';
+import { portraitUrl } from './portraits.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,7 +59,7 @@ async function start(mode, opts = {}) {
     A.view = 'table'; A.lastHtml = {}; A.logN = 0; A.state = A.game ? A.game.state : null; render();
   } catch (e) { A.err = e.message; render(); }
 }
-function leave() { clearInterval(A.wanderT); A.wanderT = null; A.net?.close(); A.net = null; A.game = null; A.state = null; A.view = 'home'; A.lastHtml = {}; render(); }
+function leave() { A.vnN = null; clearInterval(A.wanderT); A.wanderT = null; A.net?.close(); A.net = null; A.game = null; A.state = null; A.view = 'home'; A.lastHtml = {}; render(); }
 
 /* ================= render raíz ================= */
 function render() {
@@ -215,6 +216,7 @@ function tableShell() {
 const TABS = [['log', '📜 Diario'], ['char', '🧝 Ficha'], ['npc', '💬 NPC'], ['world', '🌍 Mundo'], ['bible', '📖 Biblia'], ['dice', '🎲 Dados']];
 function renderTable() {
   const S = A.state; if (!S || !$('#tabs')) return;
+  vnCheck(S);
   const me = S.players[A.pid], wr = S.world;
   $('#tw').textContent = wr ? `${wr.name} · ${S.world.locations.find(l => l.id === S.scene.locId)?.name || ''}` : 'Mesa D&D';
   $('#troom').textContent = A.net?.room && A.net.room !== 'SOLO' ? 'Sala ' + A.net.room : 'Solo';
@@ -233,6 +235,23 @@ function renderTab() {
   if (A.tab === 'bible') return setHTML('bible', body, bibleHTML(), bindBible);
   if (A.tab === 'dice') return setHTML('dice', body, `<div class="card"><h3>Dados</h3><div class="grid3">${[4, 6, 8, 10, 12, 20, 100].map(d => `<button data-d="${d}">d${d}</button>`).join('')}</div><label>Fórmula (ej. 2d6+3)</label><div class="row"><input id="dx" class="grow" placeholder="1d20+5"><button id="dgo">Tirar</button></div><p class="muted small">Las tiradas se muestran a toda la mesa en el diario.</p></div>`, () => { document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => act({ a: 'roll', expr: '1d' + b.dataset.d })); $('#dgo').onclick = () => { const v = $('#dx').value.trim(); if (v) act({ a: 'roll', expr: v }); }; });
 }
+/* ---- Cuadro de diálogo tipo novela visual ---- */
+function vnCheck(S) {
+  if (A.vnN == null || S.log.length < A.vnN) { A.vnN = S.log.length; return; }
+  const fresh = S.log.slice(A.vnN); A.vnN = S.log.length;
+  const l = [...fresh].reverse().find(x => x.kind === 'npc' && x.m && x.m.set); if (l) vnShow(l);
+}
+function vnShow(l) {
+  let box = $('#vn'); if (!box) { box = document.createElement('div'); box.id = 'vn'; document.body.append(box); }
+  clearInterval(A.vnT); clearTimeout(A.vnH);
+  const url = portraitUrl(l.m.set, l.m.ex), full = String(l.text).replace(/\*/g, '');
+  box.innerHTML = `<img class="vp" src="${url}" alt=""><div class="vt"><div class="vn-name">${esc(l.who)}</div><div class="vn-txt"></div><div class="vn-hint">toca para cerrar</div></div>`;
+  box.className = 'show'; const t = box.querySelector('.vn-txt'); let i = 0;
+  const end = () => { clearInterval(A.vnT); t.innerHTML = md(l.text); A.vnH = setTimeout(vnHide, 9000 + full.length * 45); };
+  A.vnT = setInterval(() => { i += 2; t.textContent = full.slice(0, i); if (i >= full.length) end(); }, 22);
+  box.onclick = () => { if (i < full.length) { i = full.length; end(); } else vnHide(); };
+}
+function vnHide() { clearInterval(A.vnT); clearTimeout(A.vnH); const b = $('#vn'); if (b) b.className = ''; }
 function renderLog() {
   const S = A.state, body = $('#tabbody');
   if (!A.logBuilt || !$('#log')) {

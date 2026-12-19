@@ -69,3 +69,13 @@ canvas.mini{width:44px;height:44px;border-radius:50%;image-rendering:pixelated}
 
 .ctabs{display:flex;flex-wrap:wrap;gap:4px}.ctabs button{padding:.3em .7em;font-size:.88em}.ctabs button.on{background:var(--gold);color:#1b1410}
 canvas.spr{max-height:66vh;width:auto;max-width:100%}
+
+/* Diálogo tipo novela visual */
+#vn{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;align-items:flex-end;gap:10px;padding:0 10px 10px;pointer-events:none;opacity:0;transform:translateY(24px);transition:opacity .25s,transform .25s}
+#vn.show{opacity:1;transform:none;pointer-events:auto;cursor:pointer}
+#vn .vp{height:min(40vh,310px);width:auto;image-rendering:pixelated;flex:none;margin-bottom:-10px;filter:drop-shadow(0 4px 8px #000a)}
+#vn .vt{flex:1;min-height:86px;background:#1b1410ee;border:2px solid var(--gold);border-radius:12px;padding:10px 14px 18px;position:relative;margin-bottom:0;max-width:760px}
+#vn .vn-name{position:absolute;top:-15px;left:14px;background:var(--gold);color:#1b1410;font-weight:bold;padding:1px 12px;border-radius:8px;font-variant:small-caps;letter-spacing:.05em}
+#vn .vn-txt{font-size:1.05em;line-height:1.5;margin-top:6px}
+#vn .vn-hint{position:absolute;right:12px;bottom:3px;font-size:.7em;color:var(--dim)}
+@media (max-width:640px){#vn .vp{height:30vh}#vn .vt{font-size:.92em}}

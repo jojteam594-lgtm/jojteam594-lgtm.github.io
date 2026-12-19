@@ -6,6 +6,7 @@ import { buildName } from './rules.js';
 import { normalizeBible, BIBLE_JSON_SHAPE } from './bible.js';
 import { describeLook, socialBonus, impression } from './looks.js';
 import { ensureNpcLooks, populate } from './folk.js';
+import { portraitSetOf, expressionFor } from './portraits.js';
 import { ensureBrain, assignAnchors, settle, tick as brainTick, witness, reply as brainReply, stateForAI, activityText, timeName, BASE_H } from './brain.js';
 import { genMap, BLOCKS, rollAtmosphere, sceneText } from './world.js';
 
@@ -27,7 +28,7 @@ export class Game {
   load(s) { this.state = s; this.emit(); }
   emit() { clearTimeout(this.emitT); this.emitT = setTimeout(() => { this.sync(); this.api.broadcast(this.state); }, 15); }
   sync() { for (const t of this.state.scene.tokens) if (t.pid) { const p = this.state.players[t.pid]; if (p) { t.hp = p.char.hp; t.maxHp = p.char.maxHp; t.ac = p.char.ac; t.name = p.char.name; t.emoji = p.char.look.emoji; t.color = p.char.look.color; t.dead = p.char.dead; } } }
-  log(who, text, kind = 'sys') { const l = this.state.log; l.push({ id: uid(), who, text, kind, ts: Date.now() }); if (l.length > 250) l.splice(0, l.length - 250); this.emit(); }
+  log(who, text, kind = 'sys', meta) { const l = this.state.log; l.push({ id: uid(), who, text, kind, ts: Date.now(), ...(meta ? { m: meta } : {}) }); if (l.length > 250) l.splice(0, l.length - 250); this.emit(); }
   toast(pid, text) { this.api.toPlayer(pid, { a: 'toast', text }); }
   pc(pid) { return this.state.players[pid]; }
   tokOf(pid) { return this.state.scene.tokens.find(t => t.pid === pid); }
@@ -208,7 +209,8 @@ export class Game {
         try { mem.push({ role: 'user', content: `${p.char.name} (${describeLook(p.char)}) te dice: ${text}` }); line = await callLLM(this.cfg, 'npc', npcSystem(S.world, npc, this.attitudeNote(p.char, npc, im, outcome) + stateForAI(S, npc, pid)), mem.slice(-12), { maxTokens: 260 }); mem.push({ role: 'assistant', content: line }); }
         catch (e) { mem.pop(); this.log('Sistema', `La IA de NPC falló (${e.message}); respuesta automática.`); line = auto; }
       } else line = auto;
-      this.log(npc.name, line, 'npc');
+      ensureBrain(npc); const set = portraitSetOf(S.world, npc);
+      this.log(npc.name, line, 'npc', set ? { set, ex: expressionFor(npc), npc: npc.id } : undefined);
     });
   }
   ambient() {
